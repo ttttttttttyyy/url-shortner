@@ -40,7 +40,7 @@ class ClickAnalyticsServiceImpTest {
     void setUp() {
         AppProperties properties = new AppProperties(
                 "https://sho.rt", null, null, null, null, null,
-                new AppProperties.Analytics(Duration.ofHours(24), 365, "country", true));
+                new AppProperties.Analytics(Duration.ofHours(24), 365, "country", true), null);
         service = new ClickAnalyticsServiceImp(clicks, properties,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }

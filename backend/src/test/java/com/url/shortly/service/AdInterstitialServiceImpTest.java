@@ -38,7 +38,7 @@ class AdInterstitialServiceImpTest {
                         null, null, null),
                 new AppProperties.Ads(true, new AppProperties.Ads.Interstitial(
                         true, "none", null, 0, true, Duration.ofMinutes(10))),
-                null, null);
+                null, null, null);
         service = new AdInterstitialServiceImp(properties,
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 new SecretKeySpec("test-only-secret-at-least-32-bytes-long".getBytes(

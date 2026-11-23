@@ -30,6 +30,7 @@ import com.url.shortly.service.exeptions.InvalidUrlException;
 import com.url.shortly.service.exeptions.LinkNotProtectedException;
 import com.url.shortly.service.exeptions.LinkNotFoundException;
 import com.url.shortly.service.exeptions.LinkNotVerifiableException;
+import com.url.shortly.service.exeptions.PayPalException;
 import com.url.shortly.service.exeptions.PasswordNotAllowedException;
 import com.url.shortly.service.exeptions.RateLimitExceededException;
 import com.url.shortly.service.exeptions.ShortCodeConflictException;
@@ -125,6 +126,11 @@ public class ApiExceptionHandler {
                                                           HttpServletRequest request) {
         return problemResponse(HttpStatus.FORBIDDEN, "Status change not allowed",
                 ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(PayPalException.class)
+    ProblemDetail paypalFailure(PayPalException ex) {
+        return problem(HttpStatus.BAD_GATEWAY, "Payment provider unavailable", ex.getMessage());
     }
 
     @ExceptionHandler(OptimisticLockingFailureException.class)

@@ -78,7 +78,7 @@ class LinkServiceImpTest {
                 new AppProperties.Plans(
                         new AppProperties.Plans.Plan(100, false, false, false, false),
                         new AppProperties.Plans.Plan(-1, true, true, true, true)),
-                null);
+                null, null);
         Clock clock = Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
         service = new LinkServiceImp(
                 linkRepository, generator, urlValidator, properties, clock, passwordEncoder,

@@ -17,7 +17,29 @@ public record AppProperties(
 		Security security,
 		Ads ads,
 		Plans plans,
-		Analytics analytics) {
+		Analytics analytics,
+		Billing billing) {
+
+	/**
+	 * PayPal billing configuration. Credentials come from the environment only;
+	 * there are deliberately no production values in source control.
+	 */
+	public record Billing(
+			PayPal paypal,
+			@DefaultValue("9.99") String paidPriceAmount,
+			@DefaultValue("USD") String paidPriceCurrency) {
+
+		public record PayPal(
+				@DefaultValue("sandbox") String mode,
+				String clientId,
+				String clientSecret,
+				String webhookId) {
+
+			public boolean live() {
+				return "live".equalsIgnoreCase(mode);
+			}
+		}
+	}
 
 	public record ShortCode(
 			@DefaultValue("6") int guestMinLength,

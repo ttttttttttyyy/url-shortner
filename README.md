@@ -131,6 +131,12 @@ cookie. Configure it with:
 | `AUTH_REFRESH_COOKIE_SAME_SITE` | `Lax` | Refresh cookie `SameSite` attribute |
 | `BCRYPT_STRENGTH` | `10` | Password hashing cost |
 | `CORS_ALLOWED_ORIGINS` | localhost dev origins | Explicit browser origin allow-list |
+| `PAYPAL_MODE` | `sandbox` | PayPal API mode (`sandbox` or `live`) |
+| `PAYPAL_CLIENT_ID` | empty | PayPal OAuth client id |
+| `PAYPAL_CLIENT_SECRET` | empty | PayPal OAuth secret |
+| `PAYPAL_WEBHOOK_ID` | empty | Webhook id used for signature verification |
+| `PAID_PRICE_AMOUNT` | `9.99` | Paid plan checkout amount |
+| `PAID_PRICE_CURRENCY` | `USD` | Paid plan checkout currency |
 
 `TRUSTED_PROXIES` is a regex, not a CIDR list. The default is:
 
@@ -155,7 +161,7 @@ and the deferred email flows are documented in
 `docs/fr-10-advanced-analytics.md`, link expiration in
 `docs/fr-12-expiration.md`, password-protected links in
 `docs/fr-13-password-protection.md`, the ad interstitial in
-`docs/fr-14-ad-interstitial.md`, and subscriptions in
+`docs/fr-14-ad-interstitial.md`, subscriptions and PayPal billing in
 `docs/fr-15-subscription-entitlements.md`.
 
 ## Project Scope

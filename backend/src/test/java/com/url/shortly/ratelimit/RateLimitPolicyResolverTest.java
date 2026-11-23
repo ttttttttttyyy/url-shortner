@@ -122,7 +122,7 @@ class RateLimitPolicyResolverTest {
                 enabled, window, guest, daily, global, user, 10, 10, 60, 5);
         AppProperties.Security security = new AppProperties.Security(null, null, rateLimit, null);
         AppProperties properties = new AppProperties(
-                "http://localhost:10004", null, null, security, null, null, null);
+                "http://localhost:10004", null, null, security, null, null, null, null);
         return new RateLimitPolicyResolver(properties);
     }
 }

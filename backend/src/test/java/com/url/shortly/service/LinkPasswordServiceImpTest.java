@@ -60,7 +60,7 @@ class LinkPasswordServiceImpTest {
                                 Duration.ofMinutes(15), Duration.ofDays(7),
                                 Duration.ofMinutes(30)),
                         null, null, null),
-                null, null, null);
+                null, null, null, null);
         service = new LinkPasswordServiceImp(
                 links, passwordEncoder, Clock.fixed(NOW, ZoneOffset.UTC), properties,
                 new SecretKeySpec("test-only-secret-at-least-32-bytes-long".getBytes(

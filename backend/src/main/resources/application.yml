@@ -208,6 +208,14 @@ app:
       registration-attempts: ${RATE_LIMIT_REGISTER:5}
       password-verification: ${RATE_LIMIT_PASSWORD_VERIFY:10}
 
+  billing:
+    paid-price-amount: ${PAID_PRICE_AMOUNT:9.99}
+    paid-price-currency: ${PAID_PRICE_CURRENCY:USD}
+    paypal:
+      mode: ${PAYPAL_MODE:sandbox}
+      client-id: ${PAYPAL_CLIENT_ID:}
+      client-secret: ${PAYPAL_CLIENT_SECRET:}
+      webhook-id: ${PAYPAL_WEBHOOK_ID:}
   ads:
     enabled: ${ADS_ENABLED:true}
     interstitial:

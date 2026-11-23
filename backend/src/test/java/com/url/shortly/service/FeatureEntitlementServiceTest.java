@@ -39,6 +39,6 @@ class FeatureEntitlementServiceTest {
                 new AppProperties.Plans(
                         new AppProperties.Plans.Plan(100, false, false, false, false),
                         new AppProperties.Plans.Plan(-1, true, true, true, true)),
-                new AppProperties.Analytics(Duration.ofHours(24), 365, "country", true));
+                new AppProperties.Analytics(Duration.ofHours(24), 365, "country", true), null);
     }
 }
