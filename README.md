@@ -154,8 +154,9 @@ and the deferred email flows are documented in
 `docs/fr-09-analytics.md`, paid breakdowns in
 `docs/fr-10-advanced-analytics.md`, link expiration in
 `docs/fr-12-expiration.md`, password-protected links in
-`docs/fr-13-password-protection.md`, and the ad interstitial in
-`docs/fr-14-ad-interstitial.md`.
+`docs/fr-13-password-protection.md`, the ad interstitial in
+`docs/fr-14-ad-interstitial.md`, and subscriptions in
+`docs/fr-15-subscription-entitlements.md`.
 
 ## Project Scope
 

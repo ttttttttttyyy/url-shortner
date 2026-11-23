@@ -50,6 +50,8 @@ import com.url.shortly.ratelimit.RateLimitPolicyResolver;
 import com.url.shortly.ratelimit.RateLimiter;
 import com.url.shortly.service.AdvancedAnalyticsService;
 import com.url.shortly.service.ClickAnalyticsService;
+import com.url.shortly.service.FeatureEntitlementService;
+import com.url.shortly.service.FeatureEntitlementService.Feature;
 import com.url.shortly.service.LinkAdvancedAnalytics;
 import com.url.shortly.service.LinkPasswordService;
 import com.url.shortly.service.LinkAnalytics;
@@ -109,6 +111,9 @@ class LinkApiControllerTest {
 
     @MockitoBean
     private LinkPasswordService linkPasswords;
+
+    @MockitoBean
+    private FeatureEntitlementService entitlements;
 
     @BeforeEach
     void defaultToGuestCallerWithoutRateLimitPolicies() {
@@ -410,6 +415,7 @@ class LinkApiControllerTest {
                 .andExpect(status().isForbidden());
 
         given(callerResolver.current()).willReturn(new CallerContext(7L, PlanTier.PAID));
+        given(entitlements.allows(PlanTier.PAID, Feature.ADVANCED_ANALYTICS)).willReturn(true);
         given(linkService.getOwnedLink(7L, 1L)).willReturn(persistedLink());
         given(advancedAnalytics.analytics(1L, 7)).willReturn(new LinkAdvancedAnalytics(
                 1L, 7,

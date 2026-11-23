@@ -38,8 +38,9 @@ import com.url.shortly.DTO.UpdateLinkRequest;
 import com.url.shortly.Entities.Link;
 import com.url.shortly.Entities.LinkStatus;
 import com.url.shortly.config.AppProperties;
-import com.url.shortly.enums.PlanTier;
 import com.url.shortly.ratelimit.RateLimitScope;
+import com.url.shortly.service.FeatureEntitlementService;
+import com.url.shortly.service.FeatureEntitlementService.Feature;
 import com.url.shortly.ratelimit.RateLimited;
 import com.url.shortly.service.AdvancedAnalyticsService;
 import com.url.shortly.service.ClickAnalyticsService;
@@ -68,13 +69,15 @@ public class LinkApiController {
     final ClickAnalyticsService clickAnalytics;
     final AdvancedAnalyticsService advancedAnalytics;
     final LinkPasswordService linkPasswords;
+    final FeatureEntitlementService entitlements;
     final AppProperties properties;
     final Clock clock;
 
     LinkApiController(LinkService linkService, CallerResolver callerResolver,
                       ShortUrlBuilder shortUrlBuilder, ClickAnalyticsService clickAnalytics,
                       AdvancedAnalyticsService advancedAnalytics, LinkPasswordService linkPasswords,
-                      AppProperties properties, Clock clock) {
+                      FeatureEntitlementService entitlements, AppProperties properties,
+                      Clock clock) {
 
         this.linkService = linkService;
         this.callerResolver = callerResolver;
@@ -82,6 +85,7 @@ public class LinkApiController {
         this.clickAnalytics = clickAnalytics;
         this.advancedAnalytics = advancedAnalytics;
         this.linkPasswords = linkPasswords;
+        this.entitlements = entitlements;
         this.properties = properties;
         this.clock = clock;
     }
@@ -293,7 +297,7 @@ public class LinkApiController {
         }
 
         CallerContext caller = authenticatedCaller();
-        if (caller.tier() != PlanTier.PAID) {
+        if (!entitlements.allows(caller.tier(), Feature.ADVANCED_ANALYTICS)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "Advanced analytics requires the paid plan");
         }

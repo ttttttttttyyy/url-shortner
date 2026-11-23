@@ -34,6 +34,7 @@ import com.url.shortly.Entities.LinkStatus;
 import com.url.shortly.Repository.LinkRepository;
 import com.url.shortly.config.AppProperties;
 import com.url.shortly.enums.PlanTier;
+import com.url.shortly.service.FeatureEntitlementService;
 import com.url.shortly.service.LinkResolution.Outcome;
 import com.url.shortly.service.exeptions.AliasNotAllowedException;
 import com.url.shortly.service.exeptions.InvalidExpiryException;
@@ -80,7 +81,8 @@ class LinkServiceImpTest {
                 null);
         Clock clock = Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
         service = new LinkServiceImp(
-                linkRepository, generator, urlValidator, properties, clock, passwordEncoder);
+                linkRepository, generator, urlValidator, properties, clock, passwordEncoder,
+                new FeatureEntitlementService(properties));
 
         when(linkRepository.saveAndFlush(any(Link.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
@@ -115,13 +117,13 @@ class LinkServiceImpTest {
     void aliasPathStoresCustomAlias() {
         when(urlValidator.validateAndNormalize("https://example.com/x"))
                 .thenReturn("https://example.com/x");
-        doNothing().when(generator).validateCustomAlias("promo", PlanTier.PAID);
+        doNothing().when(generator).validateCustomAlias("promo");
 
         Link link = service.createLink(
                 new CreateLinkRequest("https://example.com/x", "promo", null, null),
                 new CallerContext(7L, PlanTier.PAID));
 
-        verify(generator).validateCustomAlias("promo", PlanTier.PAID);
+        verify(generator).validateCustomAlias("promo");
         assertThat(link.getShortCode()).isEqualTo("promo");
         assertThat(link.isCustomAlias()).isTrue();
         assertThat(link.getOwnerId()).isEqualTo(7L);
@@ -245,7 +247,7 @@ class LinkServiceImpTest {
     @DisplayName("a guest requesting an alias is rejected before persistence")
     void guestAliasIsRejected() {
         doThrow(new AliasNotAllowedException("Custom aliases require the paid plan"))
-                .when(generator).validateCustomAlias("promo", PlanTier.GUEST);
+                .when(generator).validateCustomAlias("promo");
 
         assertThatThrownBy(() -> service.createLink(
                 new CreateLinkRequest("https://example.com/x", "promo", null, null),

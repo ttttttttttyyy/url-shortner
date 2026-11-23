@@ -17,7 +17,6 @@ import org.springframework.stereotype.Component;
 import com.url.shortly.Repository.LinkRepository;
 import com.url.shortly.config.AppProperties;
 import com.url.shortly.enums.PlanTier;
-import com.url.shortly.service.exeptions.AliasNotAllowedException;
 import com.url.shortly.service.exeptions.InvalidAliasException;
 import com.url.shortly.service.exeptions.ShortCodeConflictException;
 import com.url.shortly.service.exeptions.ShortCodeGenerationException;
@@ -96,20 +95,16 @@ public class ShortCodeGenerator {
     }
 
     /**
-     * Validate a requested custom alias for the tier (FR-08).
+     * Validate the shape of a requested custom alias (FR-08).
      *
-     * <p>Uniqueness is not checked here: the database unique index is the
-     * authority and should surface as {@code 409 Conflict}. This method only
-     * covers entitlement, length, format and reserved words, which map to
-     * {@code 403} or {@code 422}.
+     * <p>Entitlement is checked by {@code LinkServiceImp} through
+     * {@code FeatureEntitlementService}, so this method only covers length,
+     * format and reserved words. Uniqueness is enforced by the database unique
+     * index and surfaces as {@code 409 Conflict}.
      *
      * @throws InvalidAliasException when the alias is not allowed
      */
-    public void validateCustomAlias(String alias, PlanTier tier) {
-        Objects.requireNonNull(tier, "tier");
-        if (tier != PlanTier.PAID) {
-            throw new AliasNotAllowedException("Custom aliases require the paid plan");
-        }
+    public void validateCustomAlias(String alias) {
         if (alias == null) {
             throw new InvalidAliasException("Alias must not be null");
         }

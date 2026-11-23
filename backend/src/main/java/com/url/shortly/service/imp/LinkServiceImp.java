@@ -23,10 +23,13 @@ import com.url.shortly.Repository.LinkRepository;
 import com.url.shortly.validation.UrlValidator;
 import com.url.shortly.config.AppProperties;
 import com.url.shortly.enums.PlanTier;
+import com.url.shortly.service.FeatureEntitlementService;
+import com.url.shortly.service.FeatureEntitlementService.Feature;
 import com.url.shortly.service.LinkResolution;
 import com.url.shortly.service.LinkService;
 import com.url.shortly.service.OwnedLinks;
 import com.url.shortly.service.ShortCodeGenerator;
+import com.url.shortly.service.exeptions.AliasNotAllowedException;
 import com.url.shortly.service.exeptions.InvalidAliasException;
 import com.url.shortly.service.exeptions.InvalidExpiryException;
 import com.url.shortly.service.exeptions.InvalidLinkPasswordException;
@@ -46,16 +49,19 @@ public class LinkServiceImp implements LinkService{
     private final AppProperties properties;
     private final Clock clock;
     private final PasswordEncoder passwordEncoder;
+    private final FeatureEntitlementService entitlements;
 
     public LinkServiceImp(LinkRepository linkRepository, ShortCodeGenerator shortCodeGenerator,
                           UrlValidator urlValidator, AppProperties properties, Clock clock,
-                          PasswordEncoder passwordEncoder) {
+                          PasswordEncoder passwordEncoder,
+                          FeatureEntitlementService entitlements) {
         this.linkRepository = linkRepository;
         this.generator = shortCodeGenerator;
         this.urlValidator = urlValidator;
         this.properties = properties;
         this.clock = clock;
         this.passwordEncoder = passwordEncoder;
+        this.entitlements = entitlements;
     }
 
     /**
@@ -151,8 +157,7 @@ public class LinkServiceImp implements LinkService{
     public Link createLink(CreateLinkRequest request, CallerContext caller) {
         String passwordHash = null;
         if (request.password() != null) {
-            // Password protection is a paid entitlement (SoW feature matrix).
-            if (caller.tier() != PlanTier.PAID) {
+            if (!entitlements.allows(caller.tier(), Feature.PASSWORD_PROTECTION)) {
                 throw new PasswordNotAllowedException("Password-protected links require the paid plan");
             }
             passwordHash = hashPassword(request.password());
@@ -166,15 +171,18 @@ public class LinkServiceImp implements LinkService{
             if (alias.isBlank()) {
                 throw new InvalidAliasException("Alias must not be blank");
             }
-            generator.validateCustomAlias(alias, caller.tier());
+            if (!entitlements.allows(caller.tier(), Feature.CUSTOM_ALIASES)) {
+                throw new AliasNotAllowedException("Custom aliases require the paid plan");
+            }
+            generator.validateCustomAlias(alias);
             return insert(alias, destination, caller.userId(), true, expiresAt, passwordHash,
-                    caller.tier() != PlanTier.PAID);
+                    !entitlements.allows(caller.tier(), Feature.AD_FREE_REDIRECTS));
         }
 
         final String hashedPassword = passwordHash;
         return generator.generateAndPersist(caller.tier(),
                 code -> insert(code, destination, caller.userId(), false, expiresAt, hashedPassword,
-                        caller.tier() != PlanTier.PAID));
+                        !entitlements.allows(caller.tier(), Feature.AD_FREE_REDIRECTS)));
         }
 
     @Override
@@ -211,9 +219,10 @@ public class LinkServiceImp implements LinkService{
             throw new InvalidLinkUpdateException("alias must not be blank");
         }
         if (aliasChange) {
-            // validateCustomAlias enforces the paid-tier entitlement as well as
-            // format/length/reserved words, so there is one gate, not two.
-            generator.validateCustomAlias(alias, caller.tier());
+            if (!entitlements.allows(caller.tier(), Feature.CUSTOM_ALIASES)) {
+                throw new AliasNotAllowedException("Custom aliases require the paid plan");
+            }
+            generator.validateCustomAlias(alias);
             if (!alias.equals(link.getShortCode())
                     && linkRepository.existsByShortCode(alias)) {
                 throw new ShortCodeConflictException("Short code already taken: " + alias);
@@ -224,7 +233,8 @@ public class LinkServiceImp implements LinkService{
             throw new InvalidLinkUpdateException("password and clearPassword are mutually exclusive");
         }
         String passwordHash = null;
-        if (request.password() != null && caller.tier() != PlanTier.PAID) {
+        if (request.password() != null
+                && !entitlements.allows(caller.tier(), Feature.PASSWORD_PROTECTION)) {
             throw new PasswordNotAllowedException("Password-protected links require the paid plan");
         }
         if (request.password() != null) {

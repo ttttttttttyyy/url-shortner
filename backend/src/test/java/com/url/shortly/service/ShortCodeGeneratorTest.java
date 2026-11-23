@@ -149,18 +149,13 @@ class ShortCodeGeneratorTest {
     }
 
     @Test
-    @DisplayName("Custom aliases require the paid tier (FR-08)")
-    void aliasRequiresPaidTier() {
+    @DisplayName("Alias shape validation is independent of entitlement (FR-15)")
+    void aliasShapeHasNoTierGate() {
         ShortCodeGenerator generator = generator(config(BASE62, 6, 5, 4, 32, 10, "api"), 1);
 
-        assertThatThrownBy(() -> generator.validateCustomAlias("mylink", PlanTier.GUEST))
-                .isInstanceOf(InvalidAliasException.class)
-                .hasMessageContaining("paid plan");
-        assertThatThrownBy(() -> generator.validateCustomAlias("mylink", PlanTier.FREE))
-                .isInstanceOf(InvalidAliasException.class)
-                .hasMessageContaining("paid plan");
-
-        generator.validateCustomAlias("mylink", PlanTier.PAID);
+        // Entitlement is enforced by FeatureEntitlementService in the service
+        // layer; the generator only validates the alias itself.
+        generator.validateCustomAlias("mylink");
     }
 
     @Test
@@ -168,16 +163,16 @@ class ShortCodeGeneratorTest {
     void aliasFormat() {
         ShortCodeGenerator generator = generator(config(BASE62, 6, 5, 4, 32, 10, "api"), 1);
 
-        generator.validateCustomAlias("a", PlanTier.PAID);
-        generator.validateCustomAlias("my-link_2", PlanTier.PAID);
+        generator.validateCustomAlias("a");
+        generator.validateCustomAlias("my-link_2");
 
         for (String invalid : List.of("", "-abc", "abc-", "_abc", "abc_", "ab cd", "abc!", "abc.def", "é")) {
-            assertThatThrownBy(() -> generator.validateCustomAlias(invalid, PlanTier.PAID))
+            assertThatThrownBy(() -> generator.validateCustomAlias(invalid))
                     .as("alias %s", invalid)
                     .isInstanceOf(InvalidAliasException.class);
         }
 
-        assertThatThrownBy(() -> generator.validateCustomAlias("a".repeat(33), PlanTier.PAID))
+        assertThatThrownBy(() -> generator.validateCustomAlias("a".repeat(33)))
                 .isInstanceOf(InvalidAliasException.class);
     }
 
@@ -186,10 +181,10 @@ class ShortCodeGeneratorTest {
     void aliasReserved() {
         ShortCodeGenerator generator = generator(config(BASE62, 6, 5, 4, 32, 10, "api", "admin"), 1);
 
-        assertThatThrownBy(() -> generator.validateCustomAlias("api", PlanTier.PAID))
+        assertThatThrownBy(() -> generator.validateCustomAlias("api"))
                 .isInstanceOf(InvalidAliasException.class)
                 .hasMessageContaining("reserved");
-        assertThatThrownBy(() -> generator.validateCustomAlias("ADMIN", PlanTier.PAID))
+        assertThatThrownBy(() -> generator.validateCustomAlias("ADMIN"))
                 .isInstanceOf(InvalidAliasException.class)
                 .hasMessageContaining("reserved");
     }

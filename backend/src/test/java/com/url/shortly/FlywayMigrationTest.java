@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
  *
  * <p>The application test profile uses {@code ddl-auto: create-drop} so it does
  * not exercise the migration files. This test closes that gap: it applies V1
- * through V5, then checks the schema, uniqueness constraints
+ * through V6, then checks the schema, uniqueness constraints
  * and the foreign-key actions for users, sessions and clicks.
  */
 class FlywayMigrationTest {
@@ -29,7 +29,7 @@ class FlywayMigrationTest {
             "jdbc:h2:mem:shortly_migrations;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
 
     @Test
-    @DisplayName("V1 through V5 apply cleanly and enforce the identity constraints")
+    @DisplayName("V1 through V6 apply cleanly and enforce the identity constraints")
     void migrationsApplyCleanly() throws Exception {
         MigrateResult result = Flyway.configure()
                 .dataSource(URL, "sa", "")
@@ -37,10 +37,10 @@ class FlywayMigrationTest {
                 .load()
                 .migrate();
 
-        assertThat(result.migrationsExecuted).isEqualTo(5);
+        assertThat(result.migrationsExecuted).isEqualTo(6);
 
         try (Connection connection = DriverManager.getConnection(URL, "sa", "")) {
-            assertThat(appliedMigrations(connection)).isEqualTo(5);
+            assertThat(appliedMigrations(connection)).isEqualTo(6);
 
             long userId = insertUser(connection, "migration@example.com");
 
