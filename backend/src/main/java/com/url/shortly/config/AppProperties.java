@@ -107,7 +107,8 @@ public record AppProperties(
 				@DefaultValue("none") String provider,
 				String scriptUrl,
 				@DefaultValue("0") int continueDelaySeconds,
-				@DefaultValue("true") boolean requireUserAction) {
+				@DefaultValue("true") boolean requireUserAction,
+				@DefaultValue("10m") Duration continueTokenTtl) {
 		}
 	}
 

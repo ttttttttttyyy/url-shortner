@@ -52,6 +52,10 @@ public class Link {
     @Column(name = "password_hash", length = 255)
     private String passwordHash;
 
+    /** FR-14: captured from the creator's tier; paid links bypass the ad page. */
+    @Column(name = "show_ad", nullable = false)
+    private boolean showAd = true;
+
     @Column(name = "expires_at")
     private Instant expiresAt;
 

@@ -16,10 +16,10 @@ import com.url.shortly.service.LinkResolution.Outcome;
  * code, or a moderation reason, so there is no user-controlled value to escape
  * and no enumeration or XSS surface.
  *
- * <p>The {@code 401} for {@link Outcome#PASSWORD_REQUIRED} is a documented
- * placeholder seam. A bare 401 normally carries {@code WWW-Authenticate}; FR-13
- * replaces this page with a password form (and its own challenge), so no
- * browser credential dialog is offered here.
+ * <p>The {@code 401} for {@link Outcome#PASSWORD_REQUIRED} deliberately omits
+ * {@code WWW-Authenticate} so browsers do not show a native credential dialog.
+ * FR-13 verifies passwords through the API and returns a link-scoped token;
+ * this page remains the visitor-facing gate.
  *
  * <p>{@code BLOCKED} is intentionally {@code 403}, which reveals that the code
  * exists and was moderated. That is an accepted product decision: the visitor

@@ -167,12 +167,14 @@ public class LinkServiceImp implements LinkService{
                 throw new InvalidAliasException("Alias must not be blank");
             }
             generator.validateCustomAlias(alias, caller.tier());
-            return insert(alias, destination, caller.userId(), true, expiresAt, passwordHash);
+            return insert(alias, destination, caller.userId(), true, expiresAt, passwordHash,
+                    caller.tier() != PlanTier.PAID);
         }
 
         final String hashedPassword = passwordHash;
         return generator.generateAndPersist(caller.tier(),
-                code -> insert(code, destination, caller.userId(), false, expiresAt, hashedPassword));
+                code -> insert(code, destination, caller.userId(), false, expiresAt, hashedPassword,
+                        caller.tier() != PlanTier.PAID));
         }
 
     @Override
@@ -369,7 +371,8 @@ public class LinkServiceImp implements LinkService{
                 : config.maxExpirationDays();
     }
     private Link insert(String code, String destination, Long ownerId,
-                        boolean customAlias, Instant expiresAt, String passwordHash) {
+                        boolean customAlias, Instant expiresAt, String passwordHash,
+                        boolean showAd) {
         Link link = new Link();
         link.setShortCode(code);
         link.setUrl(destination);
@@ -378,6 +381,7 @@ public class LinkServiceImp implements LinkService{
         link.setCustomAlias(customAlias);
         link.setExpiresAt(expiresAt);
         link.setPasswordHash(passwordHash);
+        link.setShowAd(showAd);
 
         try {
             return linkRepository.saveAndFlush(link);

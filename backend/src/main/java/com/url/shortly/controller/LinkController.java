@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.url.shortly.ratelimit.ClientIpResolver;
+import com.url.shortly.service.AdInterstitialService;
 import com.url.shortly.service.ClickAnalyticsService;
 import com.url.shortly.service.ClickMetadata;
 import com.url.shortly.service.GeoResolver;
@@ -50,18 +51,25 @@ public class LinkController {
     private final ClientIpResolver clientIpResolver;
     private final GeoResolver geoResolver;
     private final LinkPasswordService linkPasswords;
+    private final AdInterstitialService adInterstitial;
+    private final AdInterstitialPage adPage;
     private static final String ACCESS_PARAM = "access";
     private static final String ACCESS_COOKIE = "SHORTLY_LINK_ACCESS";
+    private static final String CONTINUE_PARAM = "continue";
+    private static final String CONTINUE_COOKIE = "SHORTLY_AD_CONTINUE";
 
     LinkController(LinkService linkService, LinkStatusPage statusPage,
                    ClickAnalyticsService clickAnalytics, ClientIpResolver clientIpResolver,
-                   GeoResolver geoResolver, LinkPasswordService linkPasswords) {
+                   GeoResolver geoResolver, LinkPasswordService linkPasswords,
+                   AdInterstitialService adInterstitial, AdInterstitialPage adPage) {
         this.linkService = linkService;
         this.statusPage = statusPage;
         this.clickAnalytics = clickAnalytics;
         this.clientIpResolver = clientIpResolver;
         this.geoResolver = geoResolver;
         this.linkPasswords = linkPasswords;
+        this.adInterstitial = adInterstitial;
+        this.adPage = adPage;
     }
 
     @Operation(summary = "Resolve a short link",
@@ -88,6 +96,15 @@ public class LinkController {
 
         if (!resolution.redirects()) {
             return statusPage.render(resolution.outcome());
+        }
+
+        // FR-14: eligible links show a labelled ad page first. The click is
+        // recorded only on the final redirect, not for the interstitial view.
+        if (adInterstitial.requiresInterstitial(resolution.link())
+                && !adInterstitial.continueTokenValid(
+                        continueToken(request), resolution.link())) {
+            return adPage.render(resolution.link(),
+                    adInterstitial.issueContinueToken(resolution.link()));
         }
 
         URI location;
@@ -125,14 +142,23 @@ public class LinkController {
 
     /** Token from the query string (portable) or the scoped HttpOnly cookie. */
     private static String accessToken(HttpServletRequest request) {
-        String token = request.getParameter(ACCESS_PARAM);
+        return tokenFrom(request, ACCESS_PARAM, ACCESS_COOKIE);
+    }
+
+    private static String continueToken(HttpServletRequest request) {
+        return tokenFrom(request, CONTINUE_PARAM, CONTINUE_COOKIE);
+    }
+
+    private static String tokenFrom(HttpServletRequest request,
+                                    String parameter, String cookieName) {
+        String token = request.getParameter(parameter);
         if (token != null && !token.isBlank()) {
             return token;
         }
         Cookie[] cookies = request.getCookies();
         if (cookies != null) {
             for (Cookie cookie : cookies) {
-                if (ACCESS_COOKIE.equals(cookie.getName())) {
+                if (cookieName.equals(cookie.getName())) {
                     return cookie.getValue();
                 }
             }

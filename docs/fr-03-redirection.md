@@ -31,8 +31,8 @@ Precedence, highest first:
 
 Status beats expiry: a blocked link stays blocked after its expiry date.
 Expiry beats password: an expired link reports "expired" without asking a
-stranger to prove knowledge of a secret first. FR-13 must preserve this order
-and add a regression test for `expired + passwordHash -> EXPIRED`.
+stranger to prove knowledge of a secret first. FR-13 preserves this order;
+tests cover `expired + passwordHash -> EXPIRED`.
 
 ## HTTP mapping
 
@@ -116,24 +116,19 @@ The pattern must stay aligned with `ShortCodeGenerator.ALIAS_PATTERN` and the
 
 ## Completion status
 
-FR-03 is complete. The ad interstitial is deferred to FR-14 per its own
-requirement; the `ACTIVE` branch in `LinkController#resolveShortLink` is the
-designated hook. Click recording is deferred to FR-09; its hook is the same
-`ACTIVE` branch, after the `redirects()` check succeeds and before the `302`
-response is returned.
+FR-03 is complete. `LinkController#resolveShortLink` now composes the later
+features on the `ACTIVE` branch in order: FR-13 password token, FR-14 ad
+interstitial, then the redirect and FR-09 click recording. Only the final
+redirect counts as a visit.
 
-## Future seams
+## Implemented seams
 
-- **FR-09 analytics:** record a click only after an `ACTIVE` decision. The hook
-  goes in `LinkController#resolveShortLink` after the `redirects()` check
-  succeeds and before the `302` response is built — the same place Sink (collect
-  access log after the gate checks) and Shlink (trackIfApplicable after
-  resolution) put it. Password pages, blocked/disabled/expired pages and unknown
-  codes must not count.
-- **FR-13 password (implemented):** verify via the API endpoint, then pass the
-  returned token on the public redirect. Expiry-before-password is preserved.
-- **FR-14 ad interstitial:** insert the interstitial between `ACTIVE` and the
-  redirect for eligible free links. Paid links bypass it.
+- **FR-09 analytics:** clicks are recorded on the final redirect only — after
+  the `redirects()` check, the password gate and the ad gate succeed.
+- **FR-13 password:** verify via the API endpoint, then pass the returned token
+  on the public redirect. Expiry-before-password is preserved.
+- **FR-14 ad interstitial:** eligible links render an ad page with a continue
+  token between `ACTIVE` and the redirect; paid links bypass it.
 - **FR-16 moderation:** the admin action sets `status = BLOCKED`; this policy
   already handles the visitor-facing result.
 

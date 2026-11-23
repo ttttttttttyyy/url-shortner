@@ -216,6 +216,7 @@ app:
       script-url: ${ADS_SCRIPT_URL:}
       continue-delay-seconds: ${ADS_CONTINUE_DELAY_SECONDS:0}
       require-user-action: true
+      continue-token-ttl: ${ADS_CONTINUE_TTL:10m}
 
   plans:
     free: # placeholder limits pending project-owner decision

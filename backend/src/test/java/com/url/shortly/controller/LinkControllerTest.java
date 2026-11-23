@@ -23,6 +23,7 @@ import com.url.shortly.Entities.Link;
 import com.url.shortly.ratelimit.ClientIpResolver;
 import com.url.shortly.ratelimit.RateLimitPolicyResolver;
 import com.url.shortly.ratelimit.RateLimiter;
+import com.url.shortly.service.AdInterstitialService;
 import com.url.shortly.service.ClickAnalyticsService;
 import com.url.shortly.service.GeoResolver;
 import com.url.shortly.service.LinkPasswordService;
@@ -62,6 +63,12 @@ class LinkControllerTest {
 
     @MockitoBean
     private LinkPasswordService linkPasswords;
+
+    @MockitoBean
+    private AdInterstitialService adInterstitial;
+
+    @MockitoBean
+    private AdInterstitialPage adPage;
 
     @MockitoBean
     private RateLimitPolicyResolver rateLimitPolicyResolver;

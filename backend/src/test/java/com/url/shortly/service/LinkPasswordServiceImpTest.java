@@ -37,7 +37,7 @@ import com.url.shortly.service.imp.LinkPasswordServiceImp;
 @ExtendWith(MockitoExtension.class)
 class LinkPasswordServiceImpTest {
 
-    private static final Instant NOW = Instant.parse("2026-11-21T12:00:00Z");
+    private static final Instant NOW = Instant.now();
 
     @Mock
     private LinkRepository links;
