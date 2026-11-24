@@ -4,14 +4,12 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.url.shortly.Entities.Subscription;
-import com.url.shortly.Repository.SubscriptionRepository;
 import com.url.shortly.config.AppProperties;
-import com.url.shortly.enums.PlanTier;
-import com.url.shortly.enums.SubscriptionStatus;
 import com.url.shortly.service.BillingService;
 import com.url.shortly.service.PayPalClient;
 import com.url.shortly.service.exeptions.PayPalException;
@@ -30,22 +28,23 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class BillingServiceImp implements BillingService {
 
+    private static final Logger log = LoggerFactory.getLogger(BillingServiceImp.class);
     private static final String CAPTURE_COMPLETED = "PAYMENT.CAPTURE.COMPLETED";
     private static final String ORDER_APPROVED = "CHECKOUT.ORDER.APPROVED";
 
     private final PayPalClient paypal;
-    private final SubscriptionRepository subscriptions;
+    private final SubscriptionProvisioner provisioner;
     private final AppProperties properties;
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
     public BillingServiceImp(PayPalClient paypal,
-                             SubscriptionRepository subscriptions,
+                             SubscriptionProvisioner provisioner,
                              AppProperties properties,
                              ObjectMapper objectMapper,
                              Clock clock) {
         this.paypal = paypal;
-        this.subscriptions = subscriptions;
+        this.provisioner = provisioner;
         this.properties = properties;
         this.objectMapper = objectMapper;
         this.clock = clock;
@@ -88,7 +87,13 @@ public class BillingServiceImp implements BillingService {
         }
 
         String type = text(event, "event_type");
-        if (!CAPTURE_COMPLETED.equals(type) && !ORDER_APPROVED.equals(type)) {
+        if (ORDER_APPROVED.equals(type)) {
+            // Approval only means the buyer clicked "pay": no money has moved.
+            // Never grant a paid plan here; wait for CAPTURE.COMPLETED.
+            log.debug("Ignoring informational PayPal event {}", type);
+            return;
+        }
+        if (!CAPTURE_COMPLETED.equals(type)) {
             return;
         }
 
@@ -108,32 +113,9 @@ public class BillingServiceImp implements BillingService {
         provision(Long.valueOf(customId), orderId);
     }
 
-    /** Idempotent: one active paid subscription per completed PayPal order. */
+    /** Delegates to an isolated transaction; the DB unique constraint is final. */
     private void provision(Long userId, String orderId) {
-        if (subscriptions.findAll().stream()
-                .anyMatch(subscription -> orderId.equals(subscription.getExternalReference()))) {
-            return;
-        }
-
-        Instant now = clock.instant();
-        subscriptions.findAll().stream()
-                .filter(subscription -> subscription.getUserId().equals(userId)
-                        && subscription.getStatus() == SubscriptionStatus.ACTIVE
-                        && subscription.getPlanCode() == PlanTier.PAID)
-                .forEach(subscription -> {
-                    subscription.setStatus(SubscriptionStatus.CANCELED);
-                    subscription.setEndsAt(now);
-                    subscriptions.save(subscription);
-                });
-
-        Subscription paid = new Subscription();
-        paid.setUserId(userId);
-        paid.setPlanCode(PlanTier.PAID);
-        paid.setStatus(SubscriptionStatus.ACTIVE);
-        paid.setStartedAt(now);
-        paid.setProvider("paypal");
-        paid.setExternalReference(orderId);
-        subscriptions.saveAndFlush(paid);
+        provisioner.provision(userId, orderId, clock.instant());
     }
 
     private AppProperties.Billing requireBilling() {

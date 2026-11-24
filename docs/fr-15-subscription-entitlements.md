@@ -83,10 +83,17 @@ through a `PayPalClient` seam; no SDK is required.
 The buyer's user id is passed as the order's `custom_id`. A capture is
 provisioned only when that id matches the authenticated caller, or after a
 webhook message has been verified through PayPal's
-`/v1/notifications/verify-webhook-signature` service. Provisioning is
-idempotent by order id (`external_reference`), and any previous ACTIVE paid
-subscription is CANCELED when a new one starts. Provider failures map to
-`502 Bad Gateway`; the error does not include the provider response body.
+`/v1/notifications/verify-webhook-signature` service. **Only
+`PAYMENT.CAPTURE.COMPLETED` provisions** — `CHECKOUT.ORDER.APPROVED` means the
+buyer clicked "pay" but no money has moved, so it is treated as informational.
+Provider failures map to `502 Bad Gateway`; the error does not include the
+provider response body.
+
+Provisioning runs in its own transaction. V8 adds a unique constraint on
+`subscription.external_reference`, so a lost race between two captures/webhooks
+cannot create two paid subscriptions for one order: the losing insert is
+translated into an idempotent no-op. Any previous ACTIVE paid subscription is
+CANCELED when a new one starts.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
@@ -135,5 +142,6 @@ seam once the provider account and product definitions exist.
 | Full stack | `BillingIntegrationTest` — public plans/auth, checkout, capture provisioning, webhook, signature failure |
 | Unit | `BillingServiceImpTest` — pricing, custom-id ownership, idempotency, webhook rules |
 | HTTP stub | `PayPalRestClientTest` — token, order, capture and webhook verification against a local server |
-| Migration | `FlywayMigrationTest` — V6 applies |
+| Migration | `FlywayMigrationTest` — V6/V8 apply and the order-id uniqueness holds |
+| Unit | `SubscriptionProvisionerTest` — first write wins, existing order no-op, duplicate race swallowed |
 | Regression | Full FR-03…FR-14 suites unchanged |

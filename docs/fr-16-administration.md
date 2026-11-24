@@ -43,6 +43,13 @@ Unknown ids return `404` problem details with `instance`.
   fabricated through the moderation endpoint (`400`).
 - A blocked link still renders the FR-03 blocked status page for visitors and
   cannot be re-enabled by its owner (FR-07). Restoring is an admin decision.
+  A soft-deleted link (`deletedAt != null`) cannot be moderated at all: the
+  dashboard filters on status only, so "restoring" one would show it as live
+  while FR-03 resolution still reports it deleted. Explicit restore support
+  would have to clear `deletedAt` too.
+- The `ADMIN` role is snapshotted into the signed token, so a demotion takes up
+  to 15 minutes to take effect (the same accepted lag as FR-05 and FR-08).
+  `GET /auth/me` still reads the account fresh.
 - Disabling an account immediately affects `GET /auth/me`; an existing access
   token keeps its role claim until expiry, as documented in FR-05.
 - Reports can be moved from `OPEN` to `RESOLVED` or `DISMISSED`. Reopening by

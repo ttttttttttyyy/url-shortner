@@ -3,6 +3,8 @@ package com.url.shortly.Repository;
 import java.util.List;
 import java.util.Optional;
 
+import com.url.shortly.enums.PlanTier;
+
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import com.url.shortly.Entities.Subscription;
@@ -15,4 +17,9 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, Long
             Long userId, SubscriptionStatus status);
 
     List<Subscription> findByUserIdOrderByStartedAtDesc(Long userId);
+
+    Optional<Subscription> findByExternalReference(String externalReference);
+
+    List<Subscription> findByUserIdAndStatusAndPlanCode(
+            Long userId, com.url.shortly.enums.SubscriptionStatus status, PlanTier planCode);
 }

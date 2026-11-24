@@ -84,6 +84,12 @@ public class AdminServiceImp implements AdminService {
         }
         Link link = links.findById(linkId)
                 .orElseThrow(() -> new AdminResourceNotFoundException("Link"));
+        // A soft-deleted link cannot be moderated back into the dashboard:
+        // FR-03 resolution would still treat deletedAt as authoritative, while
+        // the dashboard (which filters on status only) would show it as live.
+        if (link.getDeletedAt() != null) {
+            throw new IllegalArgumentException("Soft-deleted links cannot be moderated");
+        }
         link.setStatus(status);
         links.saveAndFlush(link);
         return listLinks(0, 20, null);

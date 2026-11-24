@@ -59,7 +59,11 @@ uses a clearly labelled placeholder when no script URL is configured.
 
 - **Capture eligibility at write time.** Paid status lives in the signed token
   at creation, so a public visitor cannot influence the decision and the
-  redirect path performs no account query.
+  redirect path performs no account query. This freezes the rule for each
+  link: after an upgrade, links created while free keep showing ads; after a
+  downgrade, links created while paid remain ad-free. The plan/upgrade UX must
+  say so explicitly. Recomputing `show_ad` on plan change is a product decision
+  for a later pass, not a hidden side effect of billing.
 - **Signed continue token, not a session table.** It is stateless, link-bound
   and short-lived; a distinct audience prevents reuse as an API or password
   token.

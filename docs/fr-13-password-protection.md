@@ -88,6 +88,11 @@ permanent lockout.
 
 - **Signed token instead of a session table.** Stateless verification keeps
   the schema small; the audience separation and expiry bound the blast radius.
+  The query-string handoff is needed when the API host differs from the public
+  short-link host. Although `Referrer-Policy: no-referrer` prevents the token
+  from leaking through the browser's Referer, it can still appear in server
+  access logs and browser history. A POST-to-redirect or fragment-based handoff
+  would be stronger; the short-lived expiry limits the window.
 - **Cookie *and* body token.** Same-host deployments get a transparent browser
   flow; cross-host deployments can append the returned token to the short URL.
 - **Hash at write time, never log.** The bcrypt hash is stored in the existing

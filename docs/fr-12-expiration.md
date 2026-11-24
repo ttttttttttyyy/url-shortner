@@ -57,8 +57,10 @@ Owners can still read, edit and delete expired links; only redirection stops.
 - **Cap guests at creation time.** `guest-retention-days` was previously inert;
   enforcing it as an input bound keeps creation deterministic and avoids a
   background purge that would surprise API clients.
-- **One clock everywhere.** The entity no longer reads `Instant.now()`
-  directly, so tests and all consumers agree on the exact boundary instant.
+- **One clock for expiry decisions.** Expiry uses the injected application
+  clock everywhere (resolution, dashboard, analytics). `@PrePersist` /
+  `@PreUpdate` still stamp `created_at` / `updated_at` with `Instant.now()`:
+  those are informational audit timestamps, not decision inputs.
 - **No automatic guest default.** With `default-expiration-days: 0`, a guest
   link without an explicit expiry remains permanent; changing that is an owner
   decision, not an FR-12 side effect.

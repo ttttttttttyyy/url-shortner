@@ -163,6 +163,28 @@ class AdminEndpointsIntegrationTest {
     }
 
     @Test
+    @DisplayName("Admins cannot moderate a soft-deleted link back into the dashboard")
+    void cannotResurrectSoftDeletedLink() throws Exception {
+        Long linkId = seedLink("softdeleted1", userId, LinkStatus.ACTIVE);
+        Link link = links.findById(linkId).orElseThrow();
+        link.setStatus(LinkStatus.DELETED);
+        link.setDeletedAt(Instant.now());
+        links.saveAndFlush(link);
+
+        mockMvc.perform(patch(ADMIN + "/links/" + linkId + "/status")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"ACTIVE\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail")
+                        .value(org.hamcrest.Matchers.containsString("Soft-deleted")));
+
+        Link unchanged = links.findById(linkId).orElseThrow();
+        assertThat(unchanged.getStatus()).isEqualTo(LinkStatus.DELETED);
+        assertThat(unchanged.getDeletedAt()).isNotNull();
+    }
+
+    @Test
     @DisplayName("Admins cannot fabricate a DELETED status")
     void cannotMarkDeleted() throws Exception {
         Long linkId = seedLink("notdeleted", userId, LinkStatus.ACTIVE);
