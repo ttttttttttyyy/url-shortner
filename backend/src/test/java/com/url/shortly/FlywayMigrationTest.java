@@ -29,7 +29,7 @@ class FlywayMigrationTest {
             "jdbc:h2:mem:shortly_migrations;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
 
     @Test
-    @DisplayName("V1 through V8 apply cleanly and enforce the identity constraints")
+    @DisplayName("V1 through V9 apply cleanly and enforce the identity constraints")
     void migrationsApplyCleanly() throws Exception {
         MigrateResult result = Flyway.configure()
                 .dataSource(URL, "sa", "")
@@ -37,10 +37,10 @@ class FlywayMigrationTest {
                 .load()
                 .migrate();
 
-        assertThat(result.migrationsExecuted).isEqualTo(8);
+        assertThat(result.migrationsExecuted).isEqualTo(9);
 
         try (Connection connection = DriverManager.getConnection(URL, "sa", "")) {
-            assertThat(appliedMigrations(connection)).isEqualTo(8);
+            assertThat(appliedMigrations(connection)).isEqualTo(9);
 
             long userId = insertUser(connection, "migration@example.com");
 

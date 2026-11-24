@@ -164,8 +164,9 @@ and the deferred email flows are documented in
 `docs/fr-13-password-protection.md`, the ad interstitial in
 `docs/fr-14-ad-interstitial.md`, subscriptions and PayPal billing in
 `docs/fr-15-subscription-entitlements.md`, admin moderation in
-`docs/fr-16-administration.md`, and public reporting in
-`docs/fr-17-reporting.md`.
+`docs/fr-16-administration.md`, public reporting in
+`docs/fr-17-reporting.md`, and audit history in
+`docs/fr-18-audit-history.md`.
 
 ## Project Scope
 

@@ -23,6 +23,7 @@ import com.url.shortly.Entities.AuthSession;
 import com.url.shortly.Repository.AppUserRepository;
 import com.url.shortly.Repository.AuthSessionRepository;
 import com.url.shortly.config.AppProperties;
+import com.url.shortly.enums.AuditAction;
 import com.url.shortly.enums.PlanTier;
 import com.url.shortly.enums.UserRole;
 import com.url.shortly.enums.UserStatus;
@@ -31,6 +32,7 @@ import com.url.shortly.security.ClientMetadata;
 import com.url.shortly.security.EmailNormalizer;
 import com.url.shortly.security.JwtService;
 import com.url.shortly.security.TokenHasher;
+import com.url.shortly.service.AuditService;
 import com.url.shortly.service.AuthResult;
 import com.url.shortly.service.AuthService;
 import com.url.shortly.service.PlanTierResolver;
@@ -67,6 +69,7 @@ public class AuthServiceImp implements AuthService {
     private final Clock clock;
     private final AuthRateLimitGuard rateLimitGuard;
     private final PlanTierResolver tierResolver;
+    private final AuditService audit;
     private final SecureRandom secureRandom = new SecureRandom();
     private final String dummyPasswordHash;
 
@@ -77,7 +80,8 @@ public class AuthServiceImp implements AuthService {
                           AppProperties properties,
                           Clock clock,
                           AuthRateLimitGuard rateLimitGuard,
-                          PlanTierResolver tierResolver) {
+                          PlanTierResolver tierResolver,
+                          AuditService audit) {
         this.users = users;
         this.sessions = sessions;
         this.passwordEncoder = passwordEncoder;
@@ -86,6 +90,7 @@ public class AuthServiceImp implements AuthService {
         this.clock = clock;
         this.rateLimitGuard = rateLimitGuard;
         this.tierResolver = tierResolver;
+        this.audit = audit;
         // Equalizes the expensive verification path for unknown emails so the
         // login endpoint does not leak account existence through timing.
         this.dummyPasswordHash = passwordEncoder.encode("shortly-invalid-password-placeholder");
@@ -116,6 +121,7 @@ public class AuthServiceImp implements AuthService {
         }
 
         log.info("Registered user {}", user.getId());
+        audit.record(AuditAction.ACCOUNT_REGISTERED, user.getId(), "USER", user.getId(), null);
         return createSession(user, metadata, UUID.randomUUID().toString());
     }
 

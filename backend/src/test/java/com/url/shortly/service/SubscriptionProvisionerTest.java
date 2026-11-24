@@ -37,11 +37,14 @@ class SubscriptionProvisionerTest {
     @Mock
     private SubscriptionRepository subscriptions;
 
+    @Mock
+    private AuditService audit;
+
     private SubscriptionProvisioner provisioner;
 
     @BeforeEach
     void setUp() {
-        provisioner = new SubscriptionProvisioner(subscriptions);
+        provisioner = new SubscriptionProvisioner(subscriptions, audit);
         when(subscriptions.findByExternalReference("order-1")).thenReturn(Optional.empty());
         when(subscriptions.findByUserIdAndStatusAndPlanCode(
                 7L, SubscriptionStatus.ACTIVE, PlanTier.PAID)).thenReturn(List.of());

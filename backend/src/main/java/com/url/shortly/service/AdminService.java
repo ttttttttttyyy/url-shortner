@@ -9,11 +9,11 @@ public interface AdminService {
 
     AdminUserData listUsers(int page, int size);
 
-    AdminUserData setUserStatus(Long userId, UserStatus status);
+    AdminUserData setUserStatus(Long userId, UserStatus status, Long actorId);
 
     AdminLinkData listLinks(int page, int size, LinkStatus status);
 
-    AdminLinkData moderateLink(Long linkId, LinkStatus status);
+    AdminLinkData moderateLink(Long linkId, LinkStatus status, Long actorId);
 
     AdminReportData listReports(int page, int size, ReportStatus status);
 

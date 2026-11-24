@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.url.shortly.DTO.AdminLinkView;
 import com.url.shortly.DTO.AdminPageResponse;
+import com.url.shortly.DTO.AuditEventView;
 import com.url.shortly.DTO.AdminReportView;
 import com.url.shortly.DTO.AdminUserView;
 import com.url.shortly.DTO.CallerResolver;
@@ -20,8 +21,10 @@ import com.url.shortly.DTO.PlatformMetricsResponse;
 import com.url.shortly.DTO.ResolveReportRequest;
 import com.url.shortly.DTO.SetUserStatusRequest;
 import com.url.shortly.Entities.LinkStatus;
+import com.url.shortly.enums.AuditAction;
 import com.url.shortly.enums.ReportStatus;
 import com.url.shortly.service.AdminService;
+import com.url.shortly.service.AuditService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -41,10 +44,13 @@ import jakarta.validation.Valid;
 public class AdminController {
 
     private final AdminService admin;
+    private final AuditService audit;
     private final CallerResolver callerResolver;
 
-    public AdminController(AdminService admin, CallerResolver callerResolver) {
+    public AdminController(AdminService admin, AuditService audit,
+                           CallerResolver callerResolver) {
         this.admin = admin;
+        this.audit = audit;
         this.callerResolver = callerResolver;
     }
 
@@ -62,7 +68,8 @@ public class AdminController {
     @PatchMapping("/users/{userId}/status")
     public ResponseEntity<AdminPageResponse<AdminUserView>> setUserStatus(
             @PathVariable Long userId, @Valid @RequestBody SetUserStatusRequest request) {
-        AdminService.AdminUserData data = admin.setUserStatus(userId, request.status());
+        Long actorId = callerResolver.requireUser().id();
+        AdminService.AdminUserData data = admin.setUserStatus(userId, request.status(), actorId);
         return page(AdminPageResponse.of(
                 data.users(), data.total(), data.pages(), 0, 20, AdminUserView::from));
     }
@@ -82,7 +89,8 @@ public class AdminController {
     @PatchMapping("/links/{linkId}/status")
     public ResponseEntity<AdminPageResponse<AdminLinkView>> moderateLink(
             @PathVariable Long linkId, @Valid @RequestBody ModerateLinkRequest request) {
-        AdminService.AdminLinkData data = admin.moderateLink(linkId, request.status());
+        Long actorId = callerResolver.requireUser().id();
+        AdminService.AdminLinkData data = admin.moderateLink(linkId, request.status(), actorId);
         return page(AdminPageResponse.of(
                 data.links(), data.total(), data.pages(), 0, 20, AdminLinkView::from));
     }
@@ -113,6 +121,22 @@ public class AdminController {
     @GetMapping("/metrics")
     public ResponseEntity<PlatformMetricsResponse> metrics() {
         return page(PlatformMetricsResponse.from(admin.metrics()));
+    }
+
+    @Operation(summary = "Search the audit history",
+            description = "Append-only actor/action/timestamp records of sensitive changes.")
+    @GetMapping("/audit")
+    public ResponseEntity<AdminPageResponse<AuditEventView>> audit(
+            @RequestParam(name = "action", required = false) AuditAction action,
+            @RequestParam(name = "targetType", required = false) String targetType,
+            @RequestParam(name = "actorId", required = false) Long actorId,
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "20") int size) {
+
+        var result = audit.search(action, targetType, actorId, page, size);
+        return page(AdminPageResponse.of(
+                result.getContent(), result.getTotalElements(), result.getTotalPages(),
+                page, size, AuditEventView::from));
     }
 
     private static <T> ResponseEntity<T> page(T body) {

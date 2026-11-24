@@ -12,8 +12,10 @@ import com.url.shortly.Entities.Link;
 import com.url.shortly.Entities.LinkReport;
 import com.url.shortly.Repository.LinkRepository;
 import com.url.shortly.Repository.LinkReportRepository;
+import com.url.shortly.enums.AuditAction;
 import com.url.shortly.enums.ReportStatus;
 import com.url.shortly.ratelimit.ClientIpResolver;
+import com.url.shortly.service.AuditService;
 import com.url.shortly.service.ReportService;
 import com.url.shortly.service.exeptions.InvalidReportException;
 import com.url.shortly.service.exeptions.LinkNotFoundException;
@@ -31,15 +33,18 @@ public class ReportServiceImp implements ReportService {
     private final LinkRepository links;
     private final LinkReportRepository reports;
     private final ClientIpResolver clientIpResolver;
+    private final AuditService audit;
     private final Clock clock;
 
     public ReportServiceImp(LinkRepository links,
                             LinkReportRepository reports,
                             ClientIpResolver clientIpResolver,
+                            AuditService audit,
                             Clock clock) {
         this.links = links;
         this.reports = reports;
         this.clientIpResolver = clientIpResolver;
+        this.audit = audit;
         this.clock = clock;
     }
 
@@ -81,6 +86,8 @@ public class ReportServiceImp implements ReportService {
         report.setStatus(ReportStatus.OPEN);
         report.setCreatedAt(clock.instant());
         LinkReport saved = reports.saveAndFlush(report);
+        // Anonymous intake: no actor id, and the reporter hash is never an actor.
+        audit.record(AuditAction.REPORT_SUBMITTED, null, "LINK_REPORT", saved.getId(), reason);
 
         return new SubmissionResult(saved.getId(), ReportStatus.OPEN.name());
     }

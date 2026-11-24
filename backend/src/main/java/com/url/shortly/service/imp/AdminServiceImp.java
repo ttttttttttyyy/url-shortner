@@ -19,9 +19,11 @@ import com.url.shortly.Repository.AppUserRepository;
 import com.url.shortly.Repository.ClickEventRepository;
 import com.url.shortly.Repository.LinkRepository;
 import com.url.shortly.Repository.LinkReportRepository;
+import com.url.shortly.enums.AuditAction;
 import com.url.shortly.enums.ReportStatus;
 import com.url.shortly.enums.UserStatus;
 import com.url.shortly.service.AdminService;
+import com.url.shortly.service.AuditService;
 import com.url.shortly.service.exeptions.AdminResourceNotFoundException;
 
 /** FR-16: user, link, report administration and platform metrics. */
@@ -34,15 +36,17 @@ public class AdminServiceImp implements AdminService {
     private final LinkRepository links;
     private final LinkReportRepository reports;
     private final ClickEventRepository clicks;
+    private final AuditService audit;
     private final Clock clock;
 
     public AdminServiceImp(AppUserRepository users, LinkRepository links,
                            LinkReportRepository reports, ClickEventRepository clicks,
-                           Clock clock) {
+                           AuditService audit, Clock clock) {
         this.users = users;
         this.links = links;
         this.reports = reports;
         this.clicks = clicks;
+        this.audit = audit;
         this.clock = clock;
     }
 
@@ -55,11 +59,14 @@ public class AdminServiceImp implements AdminService {
 
     @Override
     @Transactional
-    public AdminUserData setUserStatus(Long userId, UserStatus status) {
+    public AdminUserData setUserStatus(Long userId, UserStatus status, Long actorId) {
         AppUser user = users.findById(userId)
                 .orElseThrow(() -> new AdminResourceNotFoundException("User"));
+        UserStatus previous = user.getStatus();
         user.setStatus(status);
         users.saveAndFlush(user);
+        audit.record(AuditAction.USER_STATUS_CHANGED, actorId, "USER", userId,
+                previous + " -> " + status);
         return listUsers(0, 20);
     }
 
@@ -78,7 +85,7 @@ public class AdminServiceImp implements AdminService {
      */
     @Override
     @Transactional
-    public AdminLinkData moderateLink(Long linkId, LinkStatus status) {
+    public AdminLinkData moderateLink(Long linkId, LinkStatus status, Long actorId) {
         if (status == LinkStatus.DELETED) {
             throw new IllegalArgumentException("Admins cannot mark links deleted");
         }
@@ -90,8 +97,11 @@ public class AdminServiceImp implements AdminService {
         if (link.getDeletedAt() != null) {
             throw new IllegalArgumentException("Soft-deleted links cannot be moderated");
         }
+        LinkStatus previous = link.getStatus();
         link.setStatus(status);
         links.saveAndFlush(link);
+        audit.record(AuditAction.LINK_MODERATED, actorId, "LINK", linkId,
+                previous + " -> " + status);
         return listLinks(0, 20, null);
     }
 
@@ -117,6 +127,7 @@ public class AdminServiceImp implements AdminService {
         report.setResolvedAt(clock.instant());
         report.setResolvedBy(actorId);
         reports.saveAndFlush(report);
+        audit.record(AuditAction.REPORT_RESOLVED, actorId, "REPORT", reportId, status.name());
         return listReports(0, 20, null);
     }
 

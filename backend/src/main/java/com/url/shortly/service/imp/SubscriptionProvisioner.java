@@ -9,8 +9,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.url.shortly.Entities.Subscription;
 import com.url.shortly.Repository.SubscriptionRepository;
+import com.url.shortly.enums.AuditAction;
 import com.url.shortly.enums.PlanTier;
 import com.url.shortly.enums.SubscriptionStatus;
+import com.url.shortly.service.AuditService;
 
 /**
  * Isolated, idempotent subscription provisioning (FR-15).
@@ -24,9 +26,11 @@ import com.url.shortly.enums.SubscriptionStatus;
 public class SubscriptionProvisioner {
 
     private final SubscriptionRepository subscriptions;
+    private final AuditService audit;
 
-    public SubscriptionProvisioner(SubscriptionRepository subscriptions) {
+    public SubscriptionProvisioner(SubscriptionRepository subscriptions, AuditService audit) {
         this.subscriptions = subscriptions;
+        this.audit = audit;
     }
 
     /** @return true when a new paid subscription was created. */
@@ -42,6 +46,8 @@ public class SubscriptionProvisioner {
                     previous.setStatus(SubscriptionStatus.CANCELED);
                     previous.setEndsAt(now);
                     subscriptions.save(previous);
+                    audit.record(AuditAction.SUBSCRIPTION_CANCELED, null, "SUBSCRIPTION",
+                            previous.getId(), "Replaced by PayPal order " + orderId);
                 });
         subscriptions.flush();
 
@@ -55,6 +61,8 @@ public class SubscriptionProvisioner {
 
         try {
             subscriptions.saveAndFlush(paid);
+            audit.record(AuditAction.SUBSCRIPTION_ACTIVATED, null, "SUBSCRIPTION",
+                    paid.getId(), "PayPal order " + orderId);
             return true;
         } catch (DataIntegrityViolationException duplicate) {
             // Another capture/webhook for this order committed first.
