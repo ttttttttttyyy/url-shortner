@@ -96,6 +96,7 @@ class AppPropertiesTest {
         assertThat(rateLimit.loginIpAttempts()).isEqualTo(60);
         assertThat(rateLimit.loginAttempts()).isEqualTo(10);
         assertThat(rateLimit.registrationAttempts()).isEqualTo(5);
+        assertThat(rateLimit.reportAttempts()).isEqualTo(10);
     }
 
     @Test

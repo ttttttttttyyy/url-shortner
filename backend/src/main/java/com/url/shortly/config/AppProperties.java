@@ -116,7 +116,8 @@ public record AppProperties(
 				@DefaultValue("10") int loginAttempts,
 				@DefaultValue("10") int passwordVerification,
 				@DefaultValue("60") int loginIpAttempts,
-				@DefaultValue("5") int registrationAttempts) {
+				@DefaultValue("5") int registrationAttempts,
+				@DefaultValue("10") int reportAttempts) {
 		}
 	}
 

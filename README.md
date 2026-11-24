@@ -113,6 +113,7 @@ variables:
 | `RATE_LIMIT_REGISTER` | `5` | Registrations per address per window (FR-05) |
 | `RATE_LIMIT_LOGIN` | `10` | Login attempts per account per window (FR-05) |
 | `RATE_LIMIT_LOGIN_IP` | `60` | Login attempts per address per window (FR-05) |
+| `RATE_LIMIT_REPORT` | `10` | Abuse reports per address per window (FR-17) |
 | `TRUSTED_PROXIES` | loopback only | Java regex of direct peers allowed to supply `X-Forwarded-For` |
 
 Authentication (FR-05) uses a short-lived bearer JWT plus an opaque refresh
@@ -162,8 +163,9 @@ and the deferred email flows are documented in
 `docs/fr-12-expiration.md`, password-protected links in
 `docs/fr-13-password-protection.md`, the ad interstitial in
 `docs/fr-14-ad-interstitial.md`, subscriptions and PayPal billing in
-`docs/fr-15-subscription-entitlements.md`, and admin moderation in
-`docs/fr-16-administration.md`.
+`docs/fr-15-subscription-entitlements.md`, admin moderation in
+`docs/fr-16-administration.md`, and public reporting in
+`docs/fr-17-reporting.md`.
 
 ## Project Scope
 

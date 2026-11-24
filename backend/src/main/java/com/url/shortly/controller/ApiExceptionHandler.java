@@ -25,6 +25,7 @@ import com.url.shortly.service.exeptions.IncorrectLinkPasswordException;
 import com.url.shortly.service.exeptions.InvalidCredentialsException;
 import com.url.shortly.service.exeptions.InvalidExpiryException;
 import com.url.shortly.service.exeptions.InvalidLinkPasswordException;
+import com.url.shortly.service.exeptions.InvalidReportException;
 import com.url.shortly.service.exeptions.InvalidLinkUpdateException;
 import com.url.shortly.service.exeptions.InvalidPasswordException;
 import com.url.shortly.service.exeptions.InvalidUrlException;
@@ -103,6 +104,11 @@ public class ApiExceptionHandler {
     @ExceptionHandler(InvalidLinkPasswordException.class)
     ProblemDetail invalidLinkPassword(InvalidLinkPasswordException ex) {
         return problem(HttpStatus.BAD_REQUEST, "Invalid link password", ex.getMessage());
+    }
+
+    @ExceptionHandler(InvalidReportException.class)
+    ProblemDetail invalidReport(InvalidReportException ex) {
+        return problem(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid report", ex.getMessage());
     }
 
     @ExceptionHandler(LinkNotProtectedException.class)

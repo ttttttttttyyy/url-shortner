@@ -29,6 +29,7 @@ public class RateLimitPolicyResolver {
     public static final String AUTH_LOGIN_IP = "auth-login-ip";
     public static final String AUTH_LOGIN_ACCOUNT = "auth-login-account";
     public static final String LINK_PASSWORD_VERIFY = "link-password-verify";
+    public static final String LINK_REPORT = "link-report";
 
     private static final Duration DAILY_WINDOW = Duration.ofHours(24);
 
@@ -53,6 +54,8 @@ public class RateLimitPolicyResolver {
                     AUTH_LOGIN_IP, config.loginIpAttempts(), config);
             case LINK_PASSWORD_VERIFY -> singlePolicy(
                     LINK_PASSWORD_VERIFY, config.passwordVerification(), config);
+            case LINK_REPORT -> singlePolicy(
+                    LINK_REPORT, config.reportAttempts(), config);
         };
     }
 

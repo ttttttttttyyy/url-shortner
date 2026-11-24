@@ -13,7 +13,8 @@ public enum RateLimitScope {
     LINK_CREATION(true),
     AUTH_REGISTRATION(false),
     AUTH_LOGIN(false),
-    LINK_PASSWORD_VERIFY(false);
+    LINK_PASSWORD_VERIFY(false),
+    LINK_REPORT(false);
 
     private final boolean userKeyed;
 

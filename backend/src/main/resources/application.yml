@@ -207,6 +207,8 @@ app:
       # Registration attempts per address.
       registration-attempts: ${RATE_LIMIT_REGISTER:5}
       password-verification: ${RATE_LIMIT_PASSWORD_VERIFY:10}
+      # Abuse reports per address per window.
+      report-attempts: ${RATE_LIMIT_REPORT:10}
 
   billing:
     paid-price-amount: ${PAID_PRICE_AMOUNT:9.99}

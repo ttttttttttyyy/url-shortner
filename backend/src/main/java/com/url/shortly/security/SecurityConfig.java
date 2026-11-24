@@ -157,6 +157,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/links").permitAll()
                         // Visitors verify a password without an account (FR-13).
                         .requestMatchers(HttpMethod.POST, "/api/v1/links/*/verify").permitAll()
+                        // Visitors can report links without an account (FR-17).
+                        .requestMatchers(HttpMethod.POST, "/api/v1/links/*/reports").permitAll()
                         // Plan catalogue and PayPal webhook must be reachable
                         // before an account exists / from PayPal's servers.
                         .requestMatchers(HttpMethod.GET, "/api/v1/billing/plans").permitAll()

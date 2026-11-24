@@ -116,10 +116,21 @@ class RateLimitPolicyResolverTest {
         assertThat(login.get(0).limit()).isEqualTo(60);
     }
 
+    @Test
+    @DisplayName("report submissions are throttled per address")
+    void reportPolicy() {
+        RateLimitPolicyResolver resolver = resolver(true, Duration.ofMinutes(1), 5, 50, 0, 30);
+
+        assertThat(RateLimitScope.LINK_REPORT.usesUserKey()).isFalse();
+        assertThat(resolver.policiesFor(RateLimitScope.LINK_REPORT, CallerContext.guest()))
+                .extracting(RateLimitPolicy::name)
+                .containsExactly("link-report");
+    }
+
     private static RateLimitPolicyResolver resolver(boolean enabled, Duration window,
                                                     int guest, int daily, int global, int user) {
         AppProperties.Security.RateLimit rateLimit = new AppProperties.Security.RateLimit(
-                enabled, window, guest, daily, global, user, 10, 10, 60, 5);
+                enabled, window, guest, daily, global, user, 10, 10, 60, 5, 10);
         AppProperties.Security security = new AppProperties.Security(null, null, rateLimit, null);
         AppProperties properties = new AppProperties(
                 "http://localhost:10004", null, null, security, null, null, null, null);
