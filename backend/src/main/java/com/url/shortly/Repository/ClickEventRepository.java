@@ -14,4 +14,6 @@ public interface ClickEventRepository extends JpaRepository<ClickEvent, Long> {
             Long linkId, Instant since);
 
     long countByLinkId(Long linkId);
+
+    long countByOccurredAtGreaterThan(Instant since);
 }

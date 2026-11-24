@@ -29,7 +29,7 @@ class FlywayMigrationTest {
             "jdbc:h2:mem:shortly_migrations;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
 
     @Test
-    @DisplayName("V1 through V6 apply cleanly and enforce the identity constraints")
+    @DisplayName("V1 through V7 apply cleanly and enforce the identity constraints")
     void migrationsApplyCleanly() throws Exception {
         MigrateResult result = Flyway.configure()
                 .dataSource(URL, "sa", "")
@@ -37,10 +37,10 @@ class FlywayMigrationTest {
                 .load()
                 .migrate();
 
-        assertThat(result.migrationsExecuted).isEqualTo(6);
+        assertThat(result.migrationsExecuted).isEqualTo(7);
 
         try (Connection connection = DriverManager.getConnection(URL, "sa", "")) {
-            assertThat(appliedMigrations(connection)).isEqualTo(6);
+            assertThat(appliedMigrations(connection)).isEqualTo(7);
 
             long userId = insertUser(connection, "migration@example.com");
 
@@ -58,6 +58,7 @@ class FlywayMigrationTest {
 
             long linkId = insertLink(connection, "migrate1", userId);
             insertClick(connection, linkId);
+            insertReport(connection, linkId);
 
             try (Statement statement = connection.createStatement();
                  ResultSet rs = statement.executeQuery(
@@ -103,6 +104,12 @@ class FlywayMigrationTest {
             }
             try (Statement statement = connection.createStatement();
                  ResultSet rs = statement.executeQuery("SELECT COUNT(*) FROM click_event")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getInt(1)).isZero();
+            }
+
+            try (Statement statement = connection.createStatement();
+                 ResultSet rs = statement.executeQuery("SELECT COUNT(*) FROM link_report")) {
                 assertThat(rs.next()).isTrue();
                 assertThat(rs.getInt(1)).isZero();
             }
@@ -175,6 +182,19 @@ class FlywayMigrationTest {
                 assertThat(keys.next()).isTrue();
                 return keys.getLong(1);
             }
+        }
+    }
+
+    private static void insertReport(Connection connection, long linkId) throws SQLException {
+        try (PreparedStatement insert = connection.prepareStatement(
+                """
+                INSERT INTO link_report
+                    (link_id, reason, reporter_hash, status, created_at)
+                VALUES (?, 'spam', ?, 'OPEN', CURRENT_TIMESTAMP)
+                """)) {
+            insert.setLong(1, linkId);
+            insert.setString(2, "a".repeat(64));
+            insert.executeUpdate();
         }
     }
 

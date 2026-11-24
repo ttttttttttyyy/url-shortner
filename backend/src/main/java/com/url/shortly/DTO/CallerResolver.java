@@ -5,6 +5,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
 import com.url.shortly.security.AuthenticatedUser;
+import com.url.shortly.service.exeptions.AccountUnavailableException;
 
 /**
  * Resolves the caller for link creation and rate-limit policy selection.
@@ -24,5 +25,16 @@ public class CallerResolver {
             return new CallerContext(user.id(), user.planTier());
         }
         return CallerContext.guest();
+    }
+
+    /** @return the authenticated principal, or 401 when absent (admin actions). */
+    public AuthenticatedUser requireUser() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null
+                && authentication.isAuthenticated()
+                && authentication.getPrincipal() instanceof AuthenticatedUser user) {
+            return user;
+        }
+        throw new AccountUnavailableException();
     }
 }

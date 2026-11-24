@@ -162,7 +162,8 @@ and the deferred email flows are documented in
 `docs/fr-12-expiration.md`, password-protected links in
 `docs/fr-13-password-protection.md`, the ad interstitial in
 `docs/fr-14-ad-interstitial.md`, subscriptions and PayPal billing in
-`docs/fr-15-subscription-entitlements.md`.
+`docs/fr-15-subscription-entitlements.md`, and admin moderation in
+`docs/fr-16-administration.md`.
 
 ## Project Scope
 

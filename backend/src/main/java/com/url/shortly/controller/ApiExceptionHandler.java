@@ -17,6 +17,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.server.ResponseStatusException;
 
 import com.url.shortly.service.exeptions.AccountUnavailableException;
+import com.url.shortly.service.exeptions.AdminResourceNotFoundException;
 import com.url.shortly.service.exeptions.AliasNotAllowedException;
 import com.url.shortly.service.exeptions.EmailAlreadyRegisteredException;
 import com.url.shortly.service.exeptions.InvalidAliasException;
@@ -126,6 +127,16 @@ public class ApiExceptionHandler {
                                                           HttpServletRequest request) {
         return problemResponse(HttpStatus.FORBIDDEN, "Status change not allowed",
                 ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(AdminResourceNotFoundException.class)
+    ProblemDetail adminResourceNotFound(AdminResourceNotFoundException ex) {
+        return problem(HttpStatus.NOT_FOUND, "Resource not found", ex.getMessage());
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    ProblemDetail illegalArgument(IllegalArgumentException ex) {
+        return problem(HttpStatus.BAD_REQUEST, "Invalid request", ex.getMessage());
     }
 
     @ExceptionHandler(PayPalException.class)

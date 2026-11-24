@@ -21,6 +21,13 @@ public interface LinkRepository extends JpaRepository<Link, Long> {
     /** Owner-scoped lookup for FR-07 details, updates and deletion. */
     Optional<Link> findByIdAndOwnerId(Long id, Long ownerId);
 
+    Page<Link> findByStatus(LinkStatus status, Pageable pageable);
+
+    long countByStatus(LinkStatus status);
+
+    long countByExpiresAtNotNullAndExpiresAtLessThanAndStatus(
+            Instant expiresAt, LinkStatus status);
+
     /** Dashboard list: all of an owner's non-deleted links, optionally one status. */
     Page<Link> findByOwnerIdAndStatusNot(
             Long ownerId, LinkStatus status, Pageable pageable);

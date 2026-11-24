@@ -166,6 +166,8 @@ public class SecurityConfig {
                                 "/api/v1/auth/login",
                                 "/api/v1/auth/refresh",
                                 "/api/v1/auth/logout").permitAll()
+                        // Administrator routes require both a valid token and the role.
+                        .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         // Everything else under the API requires a bearer token.
                         .requestMatchers("/api/v1/**").authenticated()
                         .requestMatchers("/actuator/health", "/actuator/health/**",
