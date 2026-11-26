@@ -26,6 +26,7 @@ import com.url.shortly.enums.PlanTier;
 import com.url.shortly.service.FeatureEntitlementService;
 import com.url.shortly.service.FeatureEntitlementService.Feature;
 import com.url.shortly.service.LinkResolution;
+import com.url.shortly.service.PlanQuotaService;
 import com.url.shortly.service.LinkService;
 import com.url.shortly.service.OwnedLinks;
 import com.url.shortly.service.ShortCodeGenerator;
@@ -50,11 +51,13 @@ public class LinkServiceImp implements LinkService{
     private final Clock clock;
     private final PasswordEncoder passwordEncoder;
     private final FeatureEntitlementService entitlements;
+    private final PlanQuotaService quotas;
 
     public LinkServiceImp(LinkRepository linkRepository, ShortCodeGenerator shortCodeGenerator,
                           UrlValidator urlValidator, AppProperties properties, Clock clock,
                           PasswordEncoder passwordEncoder,
-                          FeatureEntitlementService entitlements) {
+                          FeatureEntitlementService entitlements,
+                          PlanQuotaService quotas) {
         this.linkRepository = linkRepository;
         this.generator = shortCodeGenerator;
         this.urlValidator = urlValidator;
@@ -62,6 +65,7 @@ public class LinkServiceImp implements LinkService{
         this.clock = clock;
         this.passwordEncoder = passwordEncoder;
         this.entitlements = entitlements;
+        this.quotas = quotas;
     }
 
     /**
@@ -155,6 +159,10 @@ public class LinkServiceImp implements LinkService{
 
     @Override
     public Link createLink(CreateLinkRequest request, CallerContext caller) {
+        // FR-19: account quotas apply before any validation or persistence.
+        quotas.checkLinkCreation(caller == null ? null : caller.userId(),
+                caller == null ? null : caller.tier());
+
         String passwordHash = null;
         if (request.password() != null) {
             if (!entitlements.allows(caller.tier(), Feature.PASSWORD_PROTECTION)) {

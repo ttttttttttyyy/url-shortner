@@ -32,6 +32,7 @@ import com.url.shortly.service.exeptions.InvalidUrlException;
 import com.url.shortly.service.exeptions.LinkNotProtectedException;
 import com.url.shortly.service.exeptions.LinkNotFoundException;
 import com.url.shortly.service.exeptions.LinkNotVerifiableException;
+import com.url.shortly.service.exeptions.PlanQuotaExceededException;
 import com.url.shortly.service.exeptions.PayPalException;
 import com.url.shortly.service.exeptions.PasswordNotAllowedException;
 import com.url.shortly.service.exeptions.RateLimitExceededException;
@@ -143,6 +144,18 @@ public class ApiExceptionHandler {
     @ExceptionHandler(IllegalArgumentException.class)
     ProblemDetail illegalArgument(IllegalArgumentException ex) {
         return problem(HttpStatus.BAD_REQUEST, "Invalid request", ex.getMessage());
+    }
+
+    @ExceptionHandler(PlanQuotaExceededException.class)
+    ResponseEntity<ProblemDetail> planQuotaExceeded(
+            PlanQuotaExceededException ex, HttpServletRequest request) {
+        ProblemDetail problem = problem(
+                HttpStatus.FORBIDDEN, "Plan limit reached", ex.getMessage());
+        problem.setInstance(URI.create(request.getRequestURI()));
+        problem.setProperty("limit", ex.limit());
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .cacheControl(CacheControl.noStore())
+                .body(problem);
     }
 
     @ExceptionHandler(PayPalException.class)

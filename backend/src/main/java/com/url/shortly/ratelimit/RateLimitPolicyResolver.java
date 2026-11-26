@@ -74,6 +74,9 @@ public class RateLimitPolicyResolver {
             add(policies, GUEST_BURST, config.guestLinkCreation(), config.window(), false);
             add(policies, GUEST_DAILY, config.guestLinkCreationDaily(), DAILY_WINDOW, false);
             add(policies, GUEST_GLOBAL, config.globalGuestLinkCreation(), config.window(), true);
+        } else if (caller.tier() == PlanTier.PAID) {
+            add(policies, "paid-link-creation", config.paidLinkCreation(),
+                    config.window(), false);
         } else {
             add(policies, USER_BURST, config.userLinkCreation(), config.window(), false);
         }

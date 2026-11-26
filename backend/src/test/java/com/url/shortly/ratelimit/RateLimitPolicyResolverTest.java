@@ -117,6 +117,17 @@ class RateLimitPolicyResolverTest {
     }
 
     @Test
+    @DisplayName("paid accounts use a separate, larger link-creation bucket")
+    void paidLinkCreationPolicy() {
+        RateLimitPolicyResolver resolver = resolver(true, Duration.ofMinutes(1), 5, 50, 0, 30);
+
+        assertThat(resolver.policiesFor(RateLimitScope.LINK_CREATION,
+                new CallerContext(7L, PlanTier.PAID)))
+                .extracting(RateLimitPolicy::name)
+                .containsExactly("paid-link-creation");
+    }
+
+    @Test
     @DisplayName("report submissions are throttled per address")
     void reportPolicy() {
         RateLimitPolicyResolver resolver = resolver(true, Duration.ofMinutes(1), 5, 50, 0, 30);
@@ -130,7 +141,7 @@ class RateLimitPolicyResolverTest {
     private static RateLimitPolicyResolver resolver(boolean enabled, Duration window,
                                                     int guest, int daily, int global, int user) {
         AppProperties.Security.RateLimit rateLimit = new AppProperties.Security.RateLimit(
-                enabled, window, guest, daily, global, user, 10, 10, 60, 5, 10);
+                enabled, window, guest, daily, global, user, 120, 10, 10, 60, 5, 10);
         AppProperties.Security security = new AppProperties.Security(null, null, rateLimit, null);
         AppProperties properties = new AppProperties(
                 "http://localhost:10004", null, null, security, null, null, null, null);

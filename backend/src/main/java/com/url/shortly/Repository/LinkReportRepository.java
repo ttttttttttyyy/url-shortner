@@ -14,4 +14,7 @@ public interface LinkReportRepository extends JpaRepository<LinkReport, Long> {
     Page<LinkReport> findByStatus(ReportStatus status, Pageable pageable);
 
     long countByStatus(ReportStatus status);
+
+    boolean existsByLinkIdAndReporterHashAndCreatedAtAfter(
+            Long linkId, String reporterHash, java.time.Instant since);
 }

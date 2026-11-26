@@ -199,7 +199,9 @@ app:
       guest-link-creation-daily: ${RATE_LIMIT_GUEST_CREATE_DAILY:50}
       # Per-instance safety valve; 0 disables. Move to Redis before scaling out.
       global-guest-link-creation: ${RATE_LIMIT_GLOBAL_GUEST_CREATE:0}
+      # Plan-scoped link creation rates: free and paid use separate buckets.
       user-link-creation: ${RATE_LIMIT_USER_CREATE:30}
+      paid-link-creation: ${RATE_LIMIT_PAID_CREATE:120}
       # Per-account login attempts (keyed by a hash of the normalized email).
       login-attempts: ${RATE_LIMIT_LOGIN:10}
       # Per-address login attempts; higher because NAT shares one address.

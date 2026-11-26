@@ -113,6 +113,7 @@ public record AppProperties(
 				@DefaultValue("50") int guestLinkCreationDaily,
 				@DefaultValue("0") int globalGuestLinkCreation,
 				@DefaultValue("30") int userLinkCreation,
+				@DefaultValue("120") int paidLinkCreation,
 				@DefaultValue("10") int loginAttempts,
 				@DefaultValue("10") int passwordVerification,
 				@DefaultValue("60") int loginIpAttempts,

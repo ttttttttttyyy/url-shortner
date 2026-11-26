@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.url.shortly.DTO.AccountPlanResponse;
 import com.url.shortly.DTO.CallerResolver;
 import com.url.shortly.service.AccountPlan;
+import com.url.shortly.service.PlanQuotaService;
 import com.url.shortly.service.PlanService;
 import com.url.shortly.service.exeptions.AccountUnavailableException;
 
@@ -22,10 +23,13 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 public class PlanController {
 
     private final PlanService planService;
+    private final PlanQuotaService quotas;
     private final CallerResolver callerResolver;
 
-    public PlanController(PlanService planService, CallerResolver callerResolver) {
+    public PlanController(PlanService planService, PlanQuotaService quotas,
+                          CallerResolver callerResolver) {
         this.planService = planService;
+        this.quotas = quotas;
         this.callerResolver = callerResolver;
     }
 
@@ -45,5 +49,30 @@ public class PlanController {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(AccountPlanResponse.from(plan));
+    }
+
+    @Operation(summary = "Get current link usage",
+            description = "Links owned by the caller versus the plan quota; -1 means unlimited.")
+    @GetMapping("/usage")
+    public ResponseEntity<UsageResponse> usage() {
+        var caller = authenticated();
+        PlanQuotaService.QuotaStatus quota = quotas.linkQuota(caller.userId(), caller.tier());
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(new UsageResponse(
+                        quota.used(), quota.limit(), quota.unlimited(),
+                        quota.unlimited() ? -1 : Math.max(0, quota.limit() - (int) quota.used())));
+    }
+
+    private com.url.shortly.DTO.CallerContext authenticated() {
+        var caller = callerResolver.current();
+        if (caller == null || caller.userId() == null) {
+            throw new AccountUnavailableException();
+        }
+        return caller;
+    }
+
+    /** FR-19: current usage against the configured plan quota. */
+    public record UsageResponse(long used, int limit, boolean unlimited, long remaining) {
     }
 }

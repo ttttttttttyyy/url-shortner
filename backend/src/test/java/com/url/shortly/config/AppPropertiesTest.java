@@ -86,6 +86,7 @@ class AppPropertiesTest {
         assertThat(rateLimit.guestLinkCreationDaily()).isEqualTo(50);
         assertThat(rateLimit.globalGuestLinkCreation()).isZero();
         assertThat(rateLimit.userLinkCreation()).isEqualTo(30);
+        assertThat(rateLimit.paidLinkCreation()).isEqualTo(120);
     }
 
     @Test

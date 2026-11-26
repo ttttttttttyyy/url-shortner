@@ -109,7 +109,10 @@ variables:
 | `RATE_LIMIT_GUEST_CREATE` | `5` | Guest creations per address per burst window |
 | `RATE_LIMIT_GUEST_CREATE_DAILY` | `50` | Guest sustained rate per 24 hours; `0` disables |
 | `RATE_LIMIT_GLOBAL_GUEST_CREATE` | `0` | Optional per-instance global cap; `0` disables |
-| `RATE_LIMIT_USER_CREATE` | `30` | Authenticated creations per user per window (FR-05) |
+| `RATE_LIMIT_USER_CREATE` | `30` | Free creations per user per window (FR-05/FR-19) |
+| `RATE_LIMIT_PAID_CREATE` | `120` | Paid creations per user per window (FR-19) |
+| `PLAN_FREE_MAX_LINKS` | `100` | Free account link quota; creation stops at the limit (FR-19) |
+| `PLAN_PAID_MAX_LINKS` | `-1` | Paid account link quota (`-1` = unlimited) |
 | `RATE_LIMIT_REGISTER` | `5` | Registrations per address per window (FR-05) |
 | `RATE_LIMIT_LOGIN` | `10` | Login attempts per account per window (FR-05) |
 | `RATE_LIMIT_LOGIN_IP` | `60` | Login attempts per address per window (FR-05) |
@@ -165,8 +168,9 @@ and the deferred email flows are documented in
 `docs/fr-14-ad-interstitial.md`, subscriptions and PayPal billing in
 `docs/fr-15-subscription-entitlements.md`, admin moderation in
 `docs/fr-16-administration.md`, public reporting in
-`docs/fr-17-reporting.md`, and audit history in
-`docs/fr-18-audit-history.md`.
+`docs/fr-17-reporting.md`, audit history in
+`docs/fr-18-audit-history.md`, and plan limits in
+`docs/fr-19-plan-limits.md`.
 
 ## Project Scope
 

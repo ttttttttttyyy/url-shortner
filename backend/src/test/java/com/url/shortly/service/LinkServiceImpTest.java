@@ -35,6 +35,7 @@ import com.url.shortly.Repository.LinkRepository;
 import com.url.shortly.config.AppProperties;
 import com.url.shortly.enums.PlanTier;
 import com.url.shortly.service.FeatureEntitlementService;
+import com.url.shortly.service.PlanQuotaService;
 import com.url.shortly.service.LinkResolution.Outcome;
 import com.url.shortly.service.exeptions.AliasNotAllowedException;
 import com.url.shortly.service.exeptions.InvalidExpiryException;
@@ -65,6 +66,9 @@ class LinkServiceImpTest {
     @Mock
     private PasswordEncoder passwordEncoder;
 
+    @Mock
+    private PlanQuotaService quotas;
+
     private LinkServiceImp service;
 
     @BeforeEach
@@ -82,7 +86,7 @@ class LinkServiceImpTest {
         Clock clock = Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
         service = new LinkServiceImp(
                 linkRepository, generator, urlValidator, properties, clock, passwordEncoder,
-                new FeatureEntitlementService(properties));
+                new FeatureEntitlementService(properties), quotas);
 
         when(linkRepository.saveAndFlush(any(Link.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));

@@ -67,13 +67,9 @@ public class ReportServiceImp implements ReportService {
 
         String reporterHash = clientIpResolver.key(request);
         Instant cutoff = clock.instant().minus(DUPLICATE_WINDOW);
-        long recent = reports.findAll().stream()
-                .filter(report -> report.getLinkId().equals(link.getId()))
-                .filter(report -> report.getReporterHash().equals(reporterHash))
-                .filter(report -> report.getCreatedAt() != null
-                        && report.getCreatedAt().isAfter(cutoff))
-                .count();
-        if (recent > 0) {
+        // Indexed by (status, created_at) and (link_id); no full-table scan.
+        if (reports.existsByLinkIdAndReporterHashAndCreatedAtAfter(
+                link.getId(), reporterHash, cutoff)) {
             // Idempotent for the reporter: no new row, but a calm 200 response.
             return new SubmissionResult(null, "ALREADY_REPORTED");
         }
