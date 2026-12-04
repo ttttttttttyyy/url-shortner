@@ -46,7 +46,7 @@ public class LinkServiceImp implements LinkService{
 
     private final LinkRepository linkRepository;
     private final ShortCodeGenerator generator;
-    final UrlValidator urlValidator;
+    private final UrlValidator urlValidator;
     private final AppProperties properties;
     private final Clock clock;
     private final PasswordEncoder passwordEncoder;
@@ -205,7 +205,7 @@ public class LinkServiceImp implements LinkService{
 
     /**
      * FR-07/FR-08: destination URL, expiry, the active/disabled switch and (for
-     * paid callers) the custom alias are editable. Passwords await FR-13. A
+     * paid callers) the custom alias and password are editable. A
      * BLOCKED link is administered by FR-16, so its status cannot be changed
      * by the owner.
      *

@@ -55,8 +55,8 @@ import com.url.shortly.service.exeptions.AccountUnavailableException;
 import jakarta.validation.Valid;
 
 /**
- * Link management API. Creation, dashboard, details, updates, deletion and
- * basic analytics are implemented; only the QR placeholder remains.
+ * Link management API. Creation, dashboard, details, updates, deletion,
+ * passwords, basic and advanced analytics, and QR codes.
  */
 @RestController
 @RequestMapping("/api/v1/links")
@@ -65,16 +65,16 @@ public class LinkApiController {
     private static final int MAX_PAGE_SIZE = 100;
     private static final int MAX_ANALYTICS_DAYS = 365;
 
-    final LinkService linkService;
-    final CallerResolver callerResolver;
-    final ShortUrlBuilder shortUrlBuilder;
-    final ClickAnalyticsService clickAnalytics;
-    final AdvancedAnalyticsService advancedAnalytics;
-    final LinkPasswordService linkPasswords;
-    final FeatureEntitlementService entitlements;
-    final QrCodeService qrCodes;
-    final AppProperties properties;
-    final Clock clock;
+    private final LinkService linkService;
+    private final CallerResolver callerResolver;
+    private final ShortUrlBuilder shortUrlBuilder;
+    private final ClickAnalyticsService clickAnalytics;
+    private final AdvancedAnalyticsService advancedAnalytics;
+    private final LinkPasswordService linkPasswords;
+    private final FeatureEntitlementService entitlements;
+    private final QrCodeService qrCodes;
+    private final AppProperties properties;
+    private final Clock clock;
 
     LinkApiController(LinkService linkService, CallerResolver callerResolver,
                       ShortUrlBuilder shortUrlBuilder, ClickAnalyticsService clickAnalytics,
@@ -176,7 +176,7 @@ public class LinkApiController {
     /** Update permitted properties of an owned link. */
     @Operation(summary = "Update an owned link",
             description = "url, expiresAt, clearExpiry and active may be changed. A custom alias "
-                    + "requires the paid plan (FR-08); passwords await FR-13.")
+                    + "requires the paid plan (FR-08); a password requires a paid plan too.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Updated link details"),
             @ApiResponse(responseCode = "401", description = "Authentication required"),

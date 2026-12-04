@@ -38,7 +38,7 @@ public class Link {
     @Column(name = "destination_url", nullable = false, length = 2048)
     private String url;
 
-    /** Null for guest links. Replace with @ManyToOne User once the User entity exists. */
+    /** Null for guest links; populated for links owned by an authenticated user. */
     @Column(name = "owner_id")
     private Long ownerId;
 

@@ -76,7 +76,7 @@ public class LinkController {
             description = "Redirects ACTIVE links with 302. Every other outcome returns an HTML status page.")
     @ApiResponses({
             @ApiResponse(responseCode = "302", description = "Redirect to the saved destination"),
-            @ApiResponse(responseCode = "401", description = "Password required (FR-13 placeholder)"),
+            @ApiResponse(responseCode = "401", description = "Password required"),
             @ApiResponse(responseCode = "403", description = "Link disabled or blocked"),
             @ApiResponse(responseCode = "404", description = "Short code not found"),
             @ApiResponse(responseCode = "410", description = "Link expired or deleted"),
