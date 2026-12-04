@@ -16,8 +16,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
-import com.url.shortly.links.LinkStatus;
-import com.url.shortly.links.LinkRepository;
 import com.url.shortly.shared.config.AppProperties;
 import com.url.shortly.shared.domain.PlanTier;
 import com.url.shortly.shared.error.PlanQuotaExceededException;
@@ -29,7 +27,7 @@ import com.url.shortly.subscriptions.PlanQuotaServiceImpl;
 class PlanQuotaServiceTest {
 
     @Mock
-    private LinkRepository links;
+    private OwnedLinkCountPort links;
 
     private PlanQuotaServiceImpl service;
 
@@ -48,7 +46,7 @@ class PlanQuotaServiceTest {
     @Test
     @DisplayName("A free account can create links up to its configured maximum")
     void freeQuota() {
-        when(links.countByOwnerIdAndStatusNot(7L, LinkStatus.DELETED)).thenReturn(1L);
+        when(links.countActive(7L)).thenReturn(1L);
 
         PlanQuotaService.QuotaStatus status = service.linkQuota(7L, PlanTier.FREE);
         assertThat(status.used()).isEqualTo(1);
@@ -60,7 +58,7 @@ class PlanQuotaServiceTest {
     @Test
     @DisplayName("At the limit, creation is refused with the configured ceiling")
     void freeQuotaEnforced() {
-        when(links.countByOwnerIdAndStatusNot(7L, LinkStatus.DELETED)).thenReturn(2L);
+        when(links.countActive(7L)).thenReturn(2L);
 
         assertThatThrownBy(() -> service.checkLinkCreation(7L, PlanTier.FREE))
                 .isInstanceOf(PlanQuotaExceededException.class)
@@ -75,7 +73,7 @@ class PlanQuotaServiceTest {
         AppProperties empty = new AppProperties(
                 "https://sho.rt", null, null, null, null, null, null, null);
 
-        assertThatThrownBy(() -> new PlanQuotaServiceImpl(mock(LinkRepository.class), empty))
+        assertThatThrownBy(() -> new PlanQuotaServiceImpl(mock(OwnedLinkCountPort.class), empty))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("app.plans");
     }

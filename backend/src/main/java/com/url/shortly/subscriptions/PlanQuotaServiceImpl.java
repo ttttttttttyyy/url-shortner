@@ -3,8 +3,6 @@ package com.url.shortly.subscriptions;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.url.shortly.links.LinkStatus;
-import com.url.shortly.links.LinkRepository;
 import com.url.shortly.shared.config.AppProperties;
 import com.url.shortly.shared.domain.PlanTier;
 import com.url.shortly.subscriptions.PlanQuotaService;
@@ -14,10 +12,10 @@ import com.url.shortly.shared.error.PlanQuotaExceededException;
 @Service
 public class PlanQuotaServiceImpl implements PlanQuotaService {
 
-    private final LinkRepository links;
+    private final OwnedLinkCountPort links;
     private final AppProperties properties;
 
-    public PlanQuotaServiceImpl(LinkRepository links, AppProperties properties) {
+    public PlanQuotaServiceImpl(OwnedLinkCountPort links, AppProperties properties) {
         AppProperties.Plans plans = properties.plans();
         if (plans == null || plans.free() == null || plans.paid() == null) {
             // A missing plan config would silently block all authenticated
@@ -48,7 +46,7 @@ public class PlanQuotaServiceImpl implements PlanQuotaService {
         }
 
         int limit = maxLinks(tier);
-        long used = links.countByOwnerIdAndStatusNot(ownerId, LinkStatus.DELETED);
+        long used = links.countActive(ownerId);
         return new QuotaStatus(used, limit, limit < 0);
     }
 
