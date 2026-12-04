@@ -6,6 +6,8 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -29,6 +31,7 @@ import com.url.shortly.service.exeptions.AdminResourceNotFoundException;
 import com.url.shortly.service.exeptions.AliasNotAllowedException;
 import com.url.shortly.service.exeptions.EmailAlreadyRegisteredException;
 import com.url.shortly.service.exeptions.IncorrectLinkPasswordException;
+import com.url.shortly.service.exeptions.InvalidAdminActionException;
 import com.url.shortly.service.exeptions.InvalidAliasException;
 import com.url.shortly.service.exeptions.InvalidCredentialsException;
 import com.url.shortly.service.exeptions.InvalidExpiryException;
@@ -106,9 +109,9 @@ public class ApiExceptionHandler {
                 "Required header '" + ex.getHeaderName() + "' is missing", request);
     }
 
-    @ExceptionHandler(IllegalArgumentException.class)
-    ResponseEntity<ProblemDetail> illegalArgument(IllegalArgumentException ex,
-                                                  HttpServletRequest request) {
+    @ExceptionHandler(InvalidAdminActionException.class)
+    ResponseEntity<ProblemDetail> invalidAdminAction(
+            InvalidAdminActionException ex, HttpServletRequest request) {
         return problemResponse(HttpStatus.BAD_REQUEST, "Invalid request", ex.getMessage(), request);
     }
 
@@ -342,7 +345,13 @@ public class ApiExceptionHandler {
 
     /** Last resort: safe client message, correlated server-side log. */
     @ExceptionHandler(Exception.class)
-    ResponseEntity<ProblemDetail> unexpected(Exception ex, HttpServletRequest request) {
+    public ResponseEntity<ProblemDetail> unexpected(Exception ex, HttpServletRequest request) {
+        // Security failures must reach the filter-chain handlers, not become a
+        // 500 when method security is added to a controller later.
+        if (ex instanceof AccessDeniedException || ex instanceof AuthenticationException) {
+            throw (RuntimeException) ex;
+        }
+
         String incidentId = UUID.randomUUID().toString();
         log.error("Unhandled exception [incidentId={}] {} {}",
                 incidentId, request.getMethod(), request.getRequestURI(), ex);
@@ -360,8 +369,17 @@ public class ApiExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
         problem.setTitle(title);
         problem.setType(PROBLEM_TYPE);
-        problem.setInstance(URI.create(request.getRequestURI()));
+        problem.setInstance(instanceOf(request));
         return problem;
+    }
+
+    /** Never let a malformed request URI turn an error response into a new error. */
+    private static URI instanceOf(HttpServletRequest request) {
+        try {
+            return URI.create(request.getRequestURI());
+        } catch (IllegalArgumentException ex) {
+            return URI.create("/");
+        }
     }
 
     private ResponseEntity.BodyBuilder builder(HttpStatusCode status) {

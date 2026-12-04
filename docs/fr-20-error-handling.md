@@ -76,15 +76,26 @@ body for unknown email, wrong password and disabled account.
 The catch-all handler logs the exception with a generated `incidentId` and
 returns only a generic message plus that id. Support can correlate a reported
 id with the server log; clients never see internal class names, SQL or stack
-traces. Filter-chain failures (`401`/`403`) are serialized by dedicated
-handlers and follow the same field set.
+traces. It deliberately rethrows `AccessDeniedException` and
+`AuthenticationException` so a future method-security rule cannot turn an
+authorization failure into a `500`. Filter-chain failures (`401`/`403`) are
+serialized by dedicated handlers and follow the same field set.
+
+Raw `IllegalArgumentException` is **not** mapped to `400`: that would mask
+programming errors as client faults. Admin state-rule failures use the
+dedicated `InvalidAdminActionException`; an unexpected `IllegalArgumentException`
+now surfaces as a `500` with an incident id. `instance` is built defensively so
+a malformed request URI cannot itself break the error response.
 
 ## OpenAPI
 
-`OpenApiConfig` registers a reusable `ProblemDetail` schema component. It is
-documented centrally here rather than repeated on every operation; `title`
-values in the table above are the stable response keys clients should branch
-on.
+`OpenApiConfig` registers a reusable `ProblemDetail` schema component **and**
+a global `OperationCustomizer` that adds a `default` response to every
+operation referencing that schema via
+`#/components/schemas/ProblemDetail`. Explicit `@ApiResponse` status codes on
+operations remain untouched, so the spec now documents both the codes and the
+error body for each endpoint. `title` values in the table above are the stable
+response keys clients should branch on.
 
 ## Decisions
 
@@ -109,4 +120,5 @@ on.
 | Full stack | `ErrorContractIntegrationTest` — 400/401/403/404/409/415/500, required fields, no-store, no internal leakage |
 | Full stack | `RateLimitErrorContractTest` — 429 with `policy`, `Retry-After`, shared shape |
 | Controller slice | `LinkApiControllerTest` — 405 problem detail with `Allow` and `instance` |
+| Unit | `ErrorHandlingUnitTest` — OpenAPI default error reference, security rethrow, safe `instance` fallback |
 | Regression | Full FR-03…FR-19 suites unchanged |

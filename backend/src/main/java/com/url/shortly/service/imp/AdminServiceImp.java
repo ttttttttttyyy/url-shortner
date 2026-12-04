@@ -24,6 +24,7 @@ import com.url.shortly.enums.ReportStatus;
 import com.url.shortly.enums.UserStatus;
 import com.url.shortly.service.AdminService;
 import com.url.shortly.service.AuditService;
+import com.url.shortly.service.exeptions.InvalidAdminActionException;
 import com.url.shortly.service.exeptions.AdminResourceNotFoundException;
 
 /** FR-16: user, link, report administration and platform metrics. */
@@ -87,7 +88,7 @@ public class AdminServiceImp implements AdminService {
     @Transactional
     public AdminLinkData moderateLink(Long linkId, LinkStatus status, Long actorId) {
         if (status == LinkStatus.DELETED) {
-            throw new IllegalArgumentException("Admins cannot mark links deleted");
+            throw new InvalidAdminActionException("Admins cannot mark links deleted");
         }
         Link link = links.findById(linkId)
                 .orElseThrow(() -> new AdminResourceNotFoundException("Link"));
@@ -95,7 +96,7 @@ public class AdminServiceImp implements AdminService {
         // FR-03 resolution would still treat deletedAt as authoritative, while
         // the dashboard (which filters on status only) would show it as live.
         if (link.getDeletedAt() != null) {
-            throw new IllegalArgumentException("Soft-deleted links cannot be moderated");
+            throw new InvalidAdminActionException("Soft-deleted links cannot be moderated");
         }
         LinkStatus previous = link.getStatus();
         link.setStatus(status);
@@ -119,7 +120,7 @@ public class AdminServiceImp implements AdminService {
     @Transactional
     public AdminReportData resolveReport(Long reportId, ReportStatus status, Long actorId) {
         if (status == ReportStatus.OPEN) {
-            throw new IllegalArgumentException("A report cannot be reopened by setting OPEN");
+            throw new InvalidAdminActionException("A report cannot be reopened by setting OPEN");
         }
         LinkReport report = reports.findById(reportId)
                 .orElseThrow(() -> new AdminResourceNotFoundException("Report"));
