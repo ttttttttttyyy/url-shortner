@@ -21,10 +21,10 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import com.jayway.jsonpath.JsonPath;
-import com.url.shortly.Entities.Subscription;
-import com.url.shortly.Repository.SubscriptionRepository;
-import com.url.shortly.enums.PlanTier;
-import com.url.shortly.enums.SubscriptionStatus;
+import com.url.shortly.subscriptions.Subscription;
+import com.url.shortly.subscriptions.SubscriptionRepository;
+import com.url.shortly.shared.domain.PlanTier;
+import com.url.shortly.subscriptions.SubscriptionStatus;
 
 /**
  * FR-15: the active subscription drives the tier claim, the profile, the plan

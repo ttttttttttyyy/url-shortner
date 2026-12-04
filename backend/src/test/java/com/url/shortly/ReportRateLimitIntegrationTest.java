@@ -16,8 +16,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
-import com.url.shortly.Entities.Link;
-import com.url.shortly.Repository.LinkRepository;
+import com.url.shortly.links.Link;
+import com.url.shortly.links.LinkRepository;
 
 /** FR-17: report submissions are throttled per client address. */
 @SpringBootTest

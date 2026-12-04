@@ -10,8 +10,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.access.AccessDeniedException;
 
-import com.url.shortly.config.OpenApiConfig;
-import com.url.shortly.controller.ApiExceptionHandler;
+import com.url.shortly.shared.config.OpenApiConfig;
+import com.url.shortly.shared.error.ApiExceptionHandler;
 
 import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.responses.ApiResponses;

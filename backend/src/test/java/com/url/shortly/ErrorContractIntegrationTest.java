@@ -25,12 +25,12 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import com.jayway.jsonpath.JsonPath;
-import com.url.shortly.Entities.AppUser;
-import com.url.shortly.Repository.AppUserRepository;
-import com.url.shortly.enums.UserRole;
-import com.url.shortly.enums.UserStatus;
-import com.url.shortly.service.LinkService;
-import com.url.shortly.service.exeptions.LinkNotFoundException;
+import com.url.shortly.identity.AppUser;
+import com.url.shortly.identity.AppUserRepository;
+import com.url.shortly.shared.domain.UserRole;
+import com.url.shortly.shared.domain.UserStatus;
+import com.url.shortly.links.LinkService;
+import com.url.shortly.shared.error.LinkNotFoundException;
 
 /**
  * FR-20: every failure follows the same RFC 9457 shape, with category-specific

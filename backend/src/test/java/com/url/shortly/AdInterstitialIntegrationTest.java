@@ -28,10 +28,10 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import com.jayway.jsonpath.JsonPath;
-import com.url.shortly.Repository.ClickEventRepository;
-import com.url.shortly.Repository.LinkRepository;
-import com.url.shortly.enums.PlanTier;
-import com.url.shortly.service.PlanTierResolver;
+import com.url.shortly.analytics.ClickEventRepository;
+import com.url.shortly.links.LinkRepository;
+import com.url.shortly.shared.domain.PlanTier;
+import com.url.shortly.subscriptions.PlanTierResolver;
 
 /**
  * FR-14: eligible links show a labelled ad page before the final redirect, and

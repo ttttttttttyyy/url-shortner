@@ -26,12 +26,12 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import com.url.shortly.DTO.CallerContext;
-import com.url.shortly.DTO.CallerResolver;
-import com.url.shortly.Entities.Link;
-import com.url.shortly.Entities.LinkStatus;
-import com.url.shortly.Repository.LinkRepository;
-import com.url.shortly.enums.PlanTier;
+import com.url.shortly.shared.security.CallerContext;
+import com.url.shortly.shared.security.CallerResolver;
+import com.url.shortly.links.Link;
+import com.url.shortly.links.LinkStatus;
+import com.url.shortly.links.LinkRepository;
+import com.url.shortly.shared.domain.PlanTier;
 
 /**
  * Full-context smoke tests against the real application configuration

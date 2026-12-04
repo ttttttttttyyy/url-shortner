@@ -27,9 +27,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import com.jayway.jsonpath.JsonPath;
-import com.url.shortly.Entities.Link;
-import com.url.shortly.Entities.LinkStatus;
-import com.url.shortly.Repository.LinkRepository;
+import com.url.shortly.links.Link;
+import com.url.shortly.links.LinkStatus;
+import com.url.shortly.links.LinkRepository;
 
 /**
  * FR-07: per-link read, update and soft delete, all scoped to the owner in the

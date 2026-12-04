@@ -1,8 +1,0 @@
-package com.url.shortly.enums;
-
-/** Lifecycle of a subscription record. Only ACTIVE can grant a paid plan. */
-public enum SubscriptionStatus {
-    ACTIVE,
-    CANCELED,
-    EXPIRED
-}

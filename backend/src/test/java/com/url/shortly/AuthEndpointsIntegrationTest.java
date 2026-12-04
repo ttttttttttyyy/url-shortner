@@ -28,14 +28,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import com.jayway.jsonpath.JsonPath;
-import com.url.shortly.Entities.AppUser;
-import com.url.shortly.Entities.AuthSession;
-import com.url.shortly.Entities.Link;
-import com.url.shortly.Repository.AppUserRepository;
-import com.url.shortly.Repository.AuthSessionRepository;
-import com.url.shortly.Repository.LinkRepository;
-import com.url.shortly.enums.UserStatus;
-import com.url.shortly.security.TokenHasher;
+import com.url.shortly.identity.AppUser;
+import com.url.shortly.identity.AuthSession;
+import com.url.shortly.links.Link;
+import com.url.shortly.identity.AppUserRepository;
+import com.url.shortly.identity.AuthSessionRepository;
+import com.url.shortly.links.LinkRepository;
+import com.url.shortly.shared.domain.UserStatus;
+import com.url.shortly.identity.TokenHasher;
 
 import jakarta.servlet.http.Cookie;
 

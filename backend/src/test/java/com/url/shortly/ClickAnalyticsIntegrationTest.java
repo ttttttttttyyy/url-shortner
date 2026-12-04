@@ -21,9 +21,9 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import com.jayway.jsonpath.JsonPath;
-import com.url.shortly.Entities.Link;
-import com.url.shortly.Entities.LinkStatus;
-import com.url.shortly.Repository.LinkRepository;
+import com.url.shortly.links.Link;
+import com.url.shortly.links.LinkStatus;
+import com.url.shortly.links.LinkRepository;
 
 /**
  * FR-09 end-to-end: eligible redirects are recorded, and only the owner can
