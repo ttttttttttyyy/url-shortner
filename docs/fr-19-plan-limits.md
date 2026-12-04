@@ -94,7 +94,10 @@ unique constraint, so it needed no further change.
 
 ## Out of scope
 
-- **Redis-backed shared rate limiting** for multi-node deployments.
+- **Redis-backed shared rate limiting** for multi-node deployments. The
+  `ClientIpResolver` salt is also per process, so both rate buckets and FR-17's
+  reporter dedupe reset on restart and are not shared across nodes. Moving the
+  salt to a configured secret is the prerequisite for consistent dedupe.
 - **Hard quota enforcement under concurrent inserts** and billing-based
   quota upgrades beyond `max-links`.
 - **User-facing quota purchase/upgrade flows** (FR-15 handles checkout).

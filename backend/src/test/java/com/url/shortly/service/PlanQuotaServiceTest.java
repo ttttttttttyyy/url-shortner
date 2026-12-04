@@ -2,6 +2,7 @@ package com.url.shortly.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
@@ -66,6 +67,17 @@ class PlanQuotaServiceTest {
                 .hasMessageContaining("2")
                 .extracting(ex -> ((PlanQuotaExceededException) ex).limit())
                 .isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("Missing plan configuration fails fast instead of creating a zero quota")
+    void missingPlanConfigFailsFast() {
+        AppProperties empty = new AppProperties(
+                "https://sho.rt", null, null, null, null, null, null, null);
+
+        assertThatThrownBy(() -> new PlanQuotaServiceImp(mock(LinkRepository.class), empty))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("app.plans");
     }
 
     @Test

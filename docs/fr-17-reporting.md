@@ -50,9 +50,10 @@ report is about an observable link, and administrators triage it.
 - A 24-hour per-(link, reporter-hash) dedupe keeps repeated clicks on the
   submit button from flooding the queue. Because the salt is per instance and
   the hash is not persisted elsewhere, this dedupe is best-effort across
-  restarts, like the other rate limits. The dedupe and FR-15's order lookup
-  currently scan with `findAll()`; FR-19 will replace them with indexed queries
-  as data grows.
+  restarts, like the other rate limits. V10 already replaced the original
+  `findAll()` dedupe scan with the indexed
+  `existsByLinkIdAndReporterHashAndCreatedAtAfter` query; FR-19 covers the
+  remaining scale work (shared salt/state across nodes).
 
 ## Admin visibility
 

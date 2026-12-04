@@ -164,7 +164,14 @@ class AuditHistoryIntegrationTest {
         mockMvc.perform(get(AUDIT).header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
                         .param("action", "REPORT_SUBMITTED"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items.length()").value(1));
+                .andExpect(jsonPath("$.items.length()").value(1))
+                // Same vocabulary as RESOLVED so targetType=REPORT finds both.
+                .andExpect(jsonPath("$.items[0].targetType").value("REPORT"));
+
+        mockMvc.perform(get(AUDIT).header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .param("targetType", "REPORT"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[?(@.action=='REPORT_SUBMITTED')]").exists());
     }
 
     @Test

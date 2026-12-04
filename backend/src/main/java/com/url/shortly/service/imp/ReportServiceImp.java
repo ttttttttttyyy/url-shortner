@@ -83,7 +83,8 @@ public class ReportServiceImp implements ReportService {
         report.setCreatedAt(clock.instant());
         LinkReport saved = reports.saveAndFlush(report);
         // Anonymous intake: no actor id, and the reporter hash is never an actor.
-        audit.record(AuditAction.REPORT_SUBMITTED, null, "LINK_REPORT", saved.getId(), reason);
+        // Keep targetType aligned with AdminServiceImp's REPORT_RESOLVED.
+        audit.record(AuditAction.REPORT_SUBMITTED, null, "REPORT", saved.getId(), reason);
 
         return new SubmissionResult(saved.getId(), ReportStatus.OPEN.name());
     }

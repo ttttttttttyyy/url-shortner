@@ -18,6 +18,14 @@ public class PlanQuotaServiceImp implements PlanQuotaService {
     private final AppProperties properties;
 
     public PlanQuotaServiceImp(LinkRepository links, AppProperties properties) {
+        AppProperties.Plans plans = properties.plans();
+        if (plans == null || plans.free() == null || plans.paid() == null) {
+            // A missing plan config would silently block all authenticated
+            // creation with a zero quota; fail fast like UrlValidator does for
+            // a missing app.base-url.
+            throw new IllegalStateException(
+                    "app.plans.free and app.plans.paid must be configured");
+        }
         this.links = links;
         this.properties = properties;
     }
@@ -46,8 +54,6 @@ public class PlanQuotaServiceImp implements PlanQuotaService {
 
     private int maxLinks(PlanTier tier) {
         AppProperties.Plans plans = properties.plans();
-        AppProperties.Plans.Plan plan = plans == null ? null
-                : tier == PlanTier.PAID ? plans.paid() : plans.free();
-        return plan == null ? 0 : plan.maxLinks();
+        return tier == PlanTier.PAID ? plans.paid().maxLinks() : plans.free().maxLinks();
     }
 }
