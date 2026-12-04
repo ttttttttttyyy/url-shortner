@@ -1,16 +1,14 @@
 package com.url.shortly.ads;
 
-import com.url.shortly.links.Link;
-
 /** FR-14: eligibility and continue-token handling for the ad interstitial. */
 public interface AdInterstitialService {
 
     /** True when this link must show an ad page before redirecting. */
-    boolean requiresInterstitial(Link link);
+    boolean requiresInterstitial(AdTarget target);
 
     /** Short-lived token issued when the interstitial page is rendered. */
-    String issueContinueToken(Link link);
+    String issueContinueToken(AdTarget target);
 
     /** True only for an unexpired token bound to this exact link. */
-    boolean continueTokenValid(String token, Link link);
+    boolean continueTokenValid(String token, AdTarget target);
 }

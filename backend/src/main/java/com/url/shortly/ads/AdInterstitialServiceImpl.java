@@ -27,7 +27,6 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.stereotype.Service;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
-import com.url.shortly.links.Link;
 import com.url.shortly.shared.config.AppProperties;
 import com.url.shortly.ads.AdInterstitialService;
 
@@ -66,17 +65,17 @@ public class AdInterstitialServiceImpl implements AdInterstitialService {
     }
 
     @Override
-    public boolean requiresInterstitial(Link link) {
+    public boolean requiresInterstitial(AdTarget target) {
         AppProperties.Ads ads = properties.ads();
         if (ads == null || !ads.enabled() || ads.interstitial() == null
                 || !ads.interstitial().enabled()) {
             return false;
         }
-        return link.isShowAd();
+        return target.showAd();
     }
 
     @Override
-    public String issueContinueToken(Link link) {
+    public String issueContinueToken(AdTarget target) {
         Instant issuedAt = clock.instant();
         Instant expiresAt = issuedAt.plus(continueTtl());
         byte[] nonce = new byte[16];
@@ -85,11 +84,11 @@ public class AdInterstitialServiceImpl implements AdInterstitialService {
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer(properties.security().jwt().issuer())
                 .audience(List.of(AD_CONTINUE_AUDIENCE))
-                .subject(link.getId().toString())
+                .subject(target.linkId().toString())
                 .issuedAt(issuedAt)
                 .expiresAt(expiresAt)
                 .id(UUID.randomUUID().toString())
-                .claim("code", link.getShortCode())
+                .claim("code", target.shortCode())
                 .claim("nonce", Base64.getUrlEncoder().withoutPadding().encodeToString(nonce))
                 .build();
 
@@ -98,14 +97,14 @@ public class AdInterstitialServiceImpl implements AdInterstitialService {
     }
 
     @Override
-    public boolean continueTokenValid(String token, Link link) {
+    public boolean continueTokenValid(String token, AdTarget target) {
         if (token == null || token.isBlank() || token.length() > MAX_TOKEN_LENGTH) {
             return false;
         }
         try {
             Jwt jwt = decoder.decode(token);
-            return link.getId().toString().equals(jwt.getSubject())
-                    && link.getShortCode().equals(jwt.getClaimAsString("code"));
+            return target.linkId().toString().equals(jwt.getSubject())
+                    && target.shortCode().equals(jwt.getClaimAsString("code"));
         } catch (JwtException | IllegalArgumentException ex) {
             return false;
         }

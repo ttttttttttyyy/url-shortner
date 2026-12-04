@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.url.shortly.ads.AdInterstitialPage;
+import com.url.shortly.ads.AdTarget;
 
 import com.url.shortly.shared.ratelimit.ClientIpResolver;
 import com.url.shortly.ads.AdInterstitialService;
@@ -102,11 +103,11 @@ public class LinkController {
 
         // FR-14: eligible links show a labelled ad page first. The click is
         // recorded only on the final redirect, not for the interstitial view.
-        if (adInterstitial.requiresInterstitial(resolution.link())
-                && !adInterstitial.continueTokenValid(
-                        continueToken(request), resolution.link())) {
-            return adPage.render(resolution.link(),
-                    adInterstitial.issueContinueToken(resolution.link()));
+        Link link = resolution.link();
+        AdTarget target = new AdTarget(link.getId(), link.getShortCode(), link.isShowAd());
+        if (adInterstitial.requiresInterstitial(target)
+                && !adInterstitial.continueTokenValid(continueToken(request), target)) {
+            return adPage.render(target, adInterstitial.issueContinueToken(target));
         }
 
         URI location;

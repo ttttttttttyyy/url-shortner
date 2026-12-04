@@ -14,7 +14,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import com.url.shortly.links.Link;
 import com.url.shortly.shared.config.AppProperties;
 import com.url.shortly.shared.domain.PlanTier;
 import com.url.shortly.ads.AdInterstitialServiceImpl;
@@ -48,17 +47,15 @@ class AdInterstitialServiceImplTest {
     @Test
     @DisplayName("guest and free links need an ad; paid links do not")
     void eligibilityFollowsTierAtCreation() {
-        assertThat(service.requiresInterstitial(link(true))).isTrue();
-        assertThat(service.requiresInterstitial(link(false))).isFalse();
+        assertThat(service.requiresInterstitial(target(true))).isTrue();
+        assertThat(service.requiresInterstitial(target(false))).isFalse();
     }
 
     @Test
     @DisplayName("a continue token is bound to one link and rejects tampering")
     void continueTokenIsLinkScoped() {
-        Link link = link(true);
-        Link other = link(true);
-        other.setId(99L);
-        other.setShortCode("other1");
+        AdTarget link = target(true);
+        AdTarget other = new AdTarget(99L, "other1", true);
 
         String token = service.issueContinueToken(link);
 
@@ -69,11 +66,7 @@ class AdInterstitialServiceImplTest {
         assertThat(service.continueTokenValid(null, link)).isFalse();
     }
 
-    private static Link link(boolean showAd) {
-        Link link = new Link();
-        link.setId(7L);
-        link.setShortCode("adlink1");
-        link.setShowAd(showAd);
-        return link;
+    private static AdTarget target(boolean showAd) {
+        return new AdTarget(7L, "adlink1", showAd);
     }
 }

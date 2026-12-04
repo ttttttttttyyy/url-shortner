@@ -9,7 +9,6 @@ import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 
-import com.url.shortly.links.Link;
 import com.url.shortly.shared.config.AppProperties;
 
 /**
@@ -30,9 +29,9 @@ public class AdInterstitialPage {
         this.properties = properties;
     }
 
-    public ResponseEntity<String> render(Link link, String continueToken) {
+    public ResponseEntity<String> render(AdTarget target, String continueToken) {
         AppProperties.Ads.Interstitial config = properties.ads().interstitial();
-        String code = escape(link.getShortCode());
+        String code = escape(target.shortCode());
         String token = escape(continueToken);
         String continueUrl = "/" + code + "?continue=" + token;
         int delay = config.continueDelaySeconds() > 0 ? config.continueDelaySeconds() : 0;
@@ -72,7 +71,7 @@ public class AdInterstitialPage {
         ResponseCookie cookie = ResponseCookie.from(CONTINUE_COOKIE, continueToken)
                 .httpOnly(true)
                 .secure(properties.security().auth().refreshCookieSecure())
-                .path("/" + link.getShortCode())
+                .path("/" + target.shortCode())
                 .sameSite("Lax")
                 .maxAge(ttl)
                 .build();
