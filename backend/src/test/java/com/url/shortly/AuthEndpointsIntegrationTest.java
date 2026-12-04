@@ -35,7 +35,7 @@ import com.url.shortly.identity.AppUserRepository;
 import com.url.shortly.identity.AuthSessionRepository;
 import com.url.shortly.links.LinkRepository;
 import com.url.shortly.shared.domain.UserStatus;
-import com.url.shortly.identity.TokenHasher;
+import com.url.shortly.shared.security.TokenHasher;
 
 import jakarta.servlet.http.Cookie;
 

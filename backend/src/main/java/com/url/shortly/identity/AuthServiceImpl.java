@@ -31,7 +31,7 @@ import com.url.shortly.shared.ratelimit.AuthRateLimitGuard;
 import com.url.shortly.identity.ClientMetadata;
 import com.url.shortly.identity.EmailNormalizer;
 import com.url.shortly.identity.JwtService;
-import com.url.shortly.identity.TokenHasher;
+import com.url.shortly.shared.security.TokenHasher;
 import com.url.shortly.audit.AuditService;
 import com.url.shortly.identity.AuthResult;
 import com.url.shortly.identity.AuthService;

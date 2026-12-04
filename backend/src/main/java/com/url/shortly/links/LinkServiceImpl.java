@@ -1,5 +1,7 @@
 package com.url.shortly.links;
 
+import com.url.shortly.shared.domain.UsageSummary;
+
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -92,7 +94,7 @@ public class LinkServiceImpl implements LinkService{
                 now);
     }
 
-    private OwnedLinks.UsageSummary usageSummary(Long ownerId, Instant now) {
+    private UsageSummary usageSummary(Long ownerId, Instant now) {
         Instant cutoff = now.minus(Duration.ofDays(SUMMARY_WINDOW_DAYS));
 
         List<Object[]> rows = linkRepository.usageSummary(
@@ -105,11 +107,11 @@ public class LinkServiceImpl implements LinkService{
                 cutoff);
 
         if (rows.isEmpty()) {
-            return new OwnedLinks.UsageSummary(0, 0, 0, 0, 0, 0, 0, freeLinkLimit());
+            return new UsageSummary(0, 0, 0, 0, 0, 0, 0, freeLinkLimit());
         }
 
         Object[] counts = rows.get(0);
-        return new OwnedLinks.UsageSummary(
+        return new UsageSummary(
                 number(counts[0]), number(counts[1]), number(counts[2]), number(counts[3]),
                 number(counts[4]), number(counts[5]), number(counts[6]), freeLinkLimit());
     }

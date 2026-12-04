@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 
 import com.url.shortly.links.Link;
+import com.url.shortly.shared.domain.UsageSummary;
 
 /**
  * One dashboard read: a page of the owner's links plus an account-wide usage
@@ -21,15 +22,4 @@ public record OwnedLinks(List<Link> links,
                          int totalPages,
                          UsageSummary usage,
                          Instant now) {
-
-    /** Counts the dashboard needs; no click metrics until FR-11 adds them. */
-    public record UsageSummary(long totalLinks,
-                               long activeLinks,
-                               long disabledLinks,
-                               long blockedLinks,
-                               long expiredLinks,
-                               long customAliases,
-                               long createdLast30Days,
-                               int maxLinks) {
-    }
 }

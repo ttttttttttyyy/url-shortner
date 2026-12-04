@@ -1,5 +1,7 @@
 package com.url.shortly.links;
 
+import com.url.shortly.shared.domain.UsageSummary;
+
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -304,7 +306,7 @@ class LinkApiControllerTest {
         given(callerResolver.current()).willReturn(new CallerContext(7L, PlanTier.FREE));
         given(linkService.listOwnedLinks(eq(7L), eq(0), eq(20), eq(null)))
                 .willReturn(new OwnedLinks(List.of(), 0, 0,
-                        new OwnedLinks.UsageSummary(0, 0, 0, 0, 0, 0, 0, 100),
+                        new UsageSummary(0, 0, 0, 0, 0, 0, 0, 100),
                         Instant.now()));
 
         mockMvc.perform(get(LINKS))

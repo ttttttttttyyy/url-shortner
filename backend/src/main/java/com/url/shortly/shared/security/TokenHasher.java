@@ -1,4 +1,4 @@
-package com.url.shortly.identity;
+package com.url.shortly.shared.security;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
