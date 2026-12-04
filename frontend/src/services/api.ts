@@ -1,0 +1,473 @@
+/**
+ * ---------------------------------------------------------------------------
+ * API service layer
+ * ---------------------------------------------------------------------------
+ * Every component in `src/components` talks to the application exclusively
+ * through this module. Nothing else in the UI is allowed to call `fetch`,
+ * build URLs or invent data.
+ *
+ * The backend is a Spring Boot service:
+ *
+ *     POST   /api/v1/links                    create a short link   (public)
+ *     GET    /api/v1/links                    list the caller's links
+ *     PATCH  /api/v1/links/{linkId}           update a link
+ *     DELETE /api/v1/links/{linkId}           soft-delete a link
+ *     GET    /api/v1/links/{linkId}/analytics basic click analytics
+ *     GET    /{shortCode}                     public redirect
+ *
+ * The contract with the UI is deliberately thin: **fetch the backend, use its
+ * response, change nothing.** No client-side store, no seeded rows, no field
+ * renaming, no invented timestamps. The `ShortenedLink` interface is a type
+ * over the backend's own DTOs, so what the components render is literally what
+ * the service returned.
+ *
+ * Only creation is public. Every other call can answer `401` until the login
+ * feature ships, and that is reported honestly as `AUTH_REQUIRED` rather than
+ * papered over.
+ *
+ * Configure the backend with `NEXT_PUBLIC_API_BASE_URL` (see `.env.example`);
+ * it defaults to the local dev server on port 10004.
+ */
+
+/* -------------------------------------------------------------------------- */
+/* Types                                                                       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The backend's link DTO, as returned — untouched.
+ *
+ * `effectiveStatus` comes from `GET /api/v1/links` rows; the create response
+ * does not carry it, so it is optional rather than defaulted.
+ */
+export interface ShortenedLink {
+  id: number;
+  shortCode: string;
+  shortUrl: string;
+  destinationUrl: string;
+  createdAt: string;
+  expiresAt?: string | null;
+  effectiveStatus?: string;
+}
+
+export interface ShortenRequest {
+  url: string;
+  /** Optional vanity slug, lowercase `a-z 0-9 -`. */
+  alias?: string;
+}
+
+/** Result of a lookup performed from the "Track & Manage" tab. */
+export interface LinkStats {
+  link: ShortenedLink;
+  /** Clicks inside the reporting window, or `null` when unavailable. */
+  clicks: number | null;
+  /** Estimated distinct visits in the same window, or `null`. */
+  uniqueClicks: number | null;
+  /** Length of the reporting window in days; `0` when unavailable. */
+  rangeDays: number;
+}
+
+export type ApiErrorCode =
+  | "INVALID_URL"
+  | "ALIAS_TAKEN"
+  | "ALIAS_INVALID"
+  | "ALIAS_FORBIDDEN"
+  | "NOT_FOUND"
+  | "AUTH_REQUIRED"
+  | "RATE_LIMITED"
+  | "SERVER"
+  | "NETWORK";
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code: ApiErrorCode = "NETWORK",
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Configuration                                                               */
+/* -------------------------------------------------------------------------- */
+
+/** Local dev backend; override with `NEXT_PUBLIC_API_BASE_URL`. */
+const DEFAULT_BASE_URL = "http://localhost:10004";
+
+const BASE_URL = (
+  process.env.NEXT_PUBLIC_API_BASE_URL ?? DEFAULT_BASE_URL
+).replace(/\/+$/, "");
+
+/** Host shown in the custom-alias prefix, e.g. `localhost:10004`. */
+export const SHORT_DOMAIN = stripProtocol(
+  process.env.NEXT_PUBLIC_SHORT_DOMAIN || BASE_URL,
+);
+
+/* -------------------------------------------------------------------------- */
+/* Public API                                                                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Create a short link. Returns the backend's `201` body unchanged.
+ *
+ * @throws {ApiError} INVALID_URL | ALIAS_INVALID | ALIAS_TAKEN |
+ *                    ALIAS_FORBIDDEN | RATE_LIMITED | NETWORK
+ */
+export async function shortenUrl(req: ShortenRequest): Promise<ShortenedLink> {
+  const normalized = normalizeUrl(req.url);
+  if (!normalized) {
+    throw new ApiError(
+      "That doesn't look like a valid URL. Include http:// or https://.",
+      400,
+      "INVALID_URL",
+    );
+  }
+
+  const alias = req.alias?.trim();
+  if (alias !== undefined && alias !== "") {
+    if (!isValidAlias(alias)) {
+      throw new ApiError(
+        "Aliases may only contain lowercase letters, numbers and hyphens (3–32 characters).",
+        422,
+        "ALIAS_INVALID",
+      );
+    }
+  }
+
+  const response = await http("POST", "/api/v1/links", {
+    url: normalized,
+    alias: alias || null,
+  });
+
+  if (response.status === 409) {
+    throw await problem(response, "That alias is already taken.", "ALIAS_TAKEN");
+  }
+  if (response.status === 403) {
+    throw await problem(
+      response,
+      "Custom aliases require the paid plan.",
+      "ALIAS_FORBIDDEN",
+    );
+  }
+  if (response.status === 429) {
+    throw await problem(
+      response,
+      "You are shortening links too quickly. Wait a moment and try again.",
+      "RATE_LIMITED",
+    );
+  }
+  if (response.status === 422) {
+    throw await problem(response, "The link could not be created.", "INVALID_URL");
+  }
+  if (!response.ok) {
+    throw await problem(response, "The link could not be created.", "SERVER");
+  }
+
+  return (await readJson(response)) as ShortenedLink;
+}
+
+/**
+ * The caller's links, newest first, exactly as the backend lists them.
+ *
+ * @throws {ApiError} AUTH_REQUIRED | SERVER | NETWORK
+ */
+export async function listRecentLinks(limit = 6): Promise<ShortenedLink[]> {
+  const response = await http("GET", `/api/v1/links?page=0&size=${limit}`);
+  if (response.status === 401) {
+    throw await problem(
+      response,
+      "Sign in to see your links.",
+      "AUTH_REQUIRED",
+    );
+  }
+  if (!response.ok) {
+    throw await problem(response, "Could not load your links.");
+  }
+
+  const payload = (await readJson(response)) as { items?: ShortenedLink[] };
+  return (payload.items ?? []).slice(0, limit);
+}
+
+/**
+ * Remove a link. Requires an account, because the backend only lets an owner
+ * delete their own rows.
+ *
+ * @throws {ApiError} AUTH_REQUIRED | SERVER | NETWORK
+ */
+export async function deleteLink(id: number): Promise<void> {
+  const response = await http("DELETE", `/api/v1/links/${id}`);
+  if (response.status === 404) return;
+  if (!response.ok) {
+    throw await problem(
+      response,
+      response.status === 401
+        ? "Sign in to delete your links."
+        : "Could not delete that link.",
+      response.status === 401 ? "AUTH_REQUIRED" : "SERVER",
+    );
+  }
+}
+
+/**
+ * Look up a link by its short code and return its headline numbers.
+ * Powers the "Track & Manage" tab.
+ */
+export async function trackLink(query: string): Promise<LinkStats> {
+  const code = query.trim().replace(/^.*\//, "").toLowerCase();
+  if (!code) {
+    throw new ApiError("Enter a short link or code to look up.", 400, "NOT_FOUND");
+  }
+
+  const response = await http("GET", "/api/v1/links?page=0&size=100");
+  if (response.status === 401) {
+    throw new ApiError(
+      "Looking a link up needs an account — the backend only lists a signed-in user's links.",
+      401,
+      "AUTH_REQUIRED",
+    );
+  }
+  if (!response.ok) {
+    throw await problem(response, "Could not load your links.");
+  }
+
+  const payload = (await readJson(response)) as { items?: ShortenedLink[] };
+  const match = (payload.items ?? []).find(
+    (item) => item.shortCode.toLowerCase() === code,
+  );
+  if (!match) {
+    throw new ApiError(`No link found for "${code}".`, 404, "NOT_FOUND");
+  }
+
+  return withAnalytics(match);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Helpers exposed to the UI                                                   */
+/* -------------------------------------------------------------------------- */
+
+/** Normalises pasted input. Returns `null` when it cannot be a URL. */
+export function normalizeUrl(raw: string): string | null {
+  const value = raw.trim();
+  if (!value || /\s/.test(value)) return null;
+
+  const withProtocol = /^[a-z][a-z0-9+.-]*:\/\//i.test(value)
+    ? value
+    : `https://${value}`;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(withProtocol);
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+  if (!parsed.hostname.includes(".")) return null;
+  if (parsed.hostname.endsWith(".")) return null;
+
+  return parsed.toString();
+}
+
+/** Client-side mirror of the backend alias rule (FR-08). */
+export function isValidAlias(alias: string): boolean {
+  return /^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])?$/.test(alias);
+}
+
+/** Removes `http(s)://` so a short link reads compactly. */
+export function stripProtocol(url: string): string {
+  return url.replace(/^https?:\/\//, "");
+}
+
+/** Short link without protocol, for compact display. */
+export function prettyShortUrl(link: ShortenedLink): string {
+  return stripProtocol(link.shortUrl);
+}
+
+/** Clipboard write that works on non-secure origins too. */
+export async function copyToClipboard(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    /* fall through to the legacy path */
+  }
+
+  try {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(area);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Renders a PNG data URL for the QR code of `text`. */
+export async function buildQrCode(text: string): Promise<string> {
+  const { toDataURL } = await import("qrcode");
+  return toDataURL(text, {
+    margin: 1,
+    width: 320,
+    color: { dark: "#0C0B1E", light: "#FFFFFF" },
+    errorCorrectionLevel: "M",
+  });
+}
+
+/** Human friendly relative timestamp, e.g. "2 hours ago". */
+export function relativeTime(iso: string): string {
+  const then = new Date(iso).getTime();
+  if (Number.isNaN(then)) return "just now";
+
+  const diff = Date.now() - then;
+  const minutes = Math.round(diff / 60000);
+
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+
+  const days = Math.round(hours / 24);
+  if (days < 30) return `${days} day${days === 1 ? "" : "s"} ago`;
+
+  return new Date(iso).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+/** Absolute date for `<time dateTime>`. */
+export function formatDate(iso: string): string {
+  const value = new Date(iso);
+  if (Number.isNaN(value.getTime())) return "—";
+  return value.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/* HTTP                                                                        */
+/* -------------------------------------------------------------------------- */
+
+async function http(
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<Response> {
+  if (!BASE_URL) {
+    throw new ApiError(
+      "NEXT_PUBLIC_API_BASE_URL is not configured, so the backend cannot be reached.",
+      0,
+      "NETWORK",
+    );
+  }
+
+  const hasBody = body !== undefined;
+  try {
+    return await fetch(`${BASE_URL}${path}`, {
+      method,
+      headers: hasBody ? { "Content-Type": "application/json" } : undefined,
+      body: hasBody ? JSON.stringify(body) : undefined,
+      credentials: "include",
+      cache: "no-store",
+    });
+  } catch {
+    throw new ApiError(
+      "Could not reach the shortening service. Is the backend running?",
+      0,
+      "NETWORK",
+    );
+  }
+}
+
+/** Reads an RFC 9457 problem detail and turns it into an `ApiError`. */
+async function problem(
+  response: Response,
+  fallback: string,
+  code?: ApiErrorCode,
+): Promise<ApiError> {
+  let detail = "";
+  try {
+    const body = (await response.json()) as {
+      detail?: string;
+      message?: string;
+      title?: string;
+    };
+    detail = body.detail ?? body.message ?? body.title ?? "";
+  } catch {
+    /* not JSON — fall through to the fallback copy */
+  }
+
+  const status = response.status;
+  const mapped: ApiErrorCode =
+    code ??
+    (status === 401
+      ? "AUTH_REQUIRED"
+      : status === 404
+        ? "NOT_FOUND"
+        : status === 429
+          ? "RATE_LIMITED"
+          : status >= 500
+            ? "SERVER"
+            : "NETWORK");
+
+  return new ApiError(detail || fallback, status, mapped);
+}
+
+async function readJson(response: Response): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch {
+    throw new ApiError(
+      "The backend returned an unreadable response.",
+      0,
+      "SERVER",
+    );
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Analytics                                                                   */
+/* -------------------------------------------------------------------------- */
+
+interface RawAnalytics {
+  totalClicks?: number;
+  uniqueClicks?: number;
+  rangeDays?: number;
+}
+
+/** Best-effort analytics: the lookup still succeeds when the endpoint refuses. */
+async function withAnalytics(link: ShortenedLink): Promise<LinkStats> {
+  try {
+    const response = await http(
+      "GET",
+      `/api/v1/links/${link.id}/analytics?days=7`,
+    );
+    if (!response.ok) {
+      return { link, clicks: null, uniqueClicks: null, rangeDays: 0 };
+    }
+
+    const data = (await readJson(response)) as RawAnalytics;
+    return {
+      link,
+      clicks: typeof data.totalClicks === "number" ? data.totalClicks : null,
+      uniqueClicks:
+        typeof data.uniqueClicks === "number" ? data.uniqueClicks : null,
+      rangeDays: typeof data.rangeDays === "number" ? data.rangeDays : 0,
+    };
+  } catch {
+    return { link, clicks: null, uniqueClicks: null, rangeDays: 0 };
+  }
+}
