@@ -438,7 +438,11 @@ class LinkApiControllerTest {
     @DisplayName("Unsupported HTTP methods are rejected with 405")
     void unsupportedMethodIsRejected() throws Exception {
         mockMvc.perform(put(LINKS))
-                .andExpect(status().isMethodNotAllowed());
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value("Method not allowed"))
+                .andExpect(jsonPath("$.instance").value("/api/v1/links"))
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"));
     }
 
     @Test

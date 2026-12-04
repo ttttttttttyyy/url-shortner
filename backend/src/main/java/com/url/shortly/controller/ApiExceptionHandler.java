@@ -1,33 +1,41 @@
 package com.url.shortly.controller;
 
 import java.net.URI;
+import java.util.UUID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingRequestHeaderException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import com.url.shortly.service.exeptions.AccountUnavailableException;
 import com.url.shortly.service.exeptions.AdminResourceNotFoundException;
 import com.url.shortly.service.exeptions.AliasNotAllowedException;
 import com.url.shortly.service.exeptions.EmailAlreadyRegisteredException;
-import com.url.shortly.service.exeptions.InvalidAliasException;
 import com.url.shortly.service.exeptions.IncorrectLinkPasswordException;
+import com.url.shortly.service.exeptions.InvalidAliasException;
 import com.url.shortly.service.exeptions.InvalidCredentialsException;
 import com.url.shortly.service.exeptions.InvalidExpiryException;
 import com.url.shortly.service.exeptions.InvalidLinkPasswordException;
-import com.url.shortly.service.exeptions.InvalidReportException;
 import com.url.shortly.service.exeptions.InvalidLinkUpdateException;
 import com.url.shortly.service.exeptions.InvalidPasswordException;
+import com.url.shortly.service.exeptions.InvalidReportException;
 import com.url.shortly.service.exeptions.InvalidUrlException;
 import com.url.shortly.service.exeptions.LinkNotProtectedException;
 import com.url.shortly.service.exeptions.LinkNotFoundException;
@@ -43,83 +51,120 @@ import com.url.shortly.service.exeptions.StatusChangeNotAllowedException;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
- * Maps domain exceptions to RFC 9457 problem-detail responses.
+ * Single RFC 9457 error contract for the whole API (FR-20).
  *
- * <p>Without this advice every failure would surface as an opaque 500.
- * Handlers for {@link AliasNotAllowedException} and
- * {@link InvalidAliasException} are separate so Spring resolves the most
- * specific match first: entitlement failures become {@code 403}, format and
- * reserved-word failures become {@code 422}.
+ * <p>Every handler funnels through {@link #problem} and {@link #response}, so
+ * all failures carry {@code type}, {@code title}, {@code status},
+ * {@code detail}, {@code instance} and {@code Cache-Control: no-store}.
+ * Endpoint-specific headers (WWW-Authenticate, Retry-After, Set-Cookie,
+ * Allow) and properties (policy, limit, incidentId) are added on top of that
+ * common shape. Unexpected failures are logged with an incident id and never
+ * expose internal messages or stack traces to the client.
  */
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
-    @ExceptionHandler(InvalidUrlException.class)
-    ProblemDetail invalidUrl(InvalidUrlException ex) {
-        return problem(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid destination URL", ex.getMessage());
+    private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+    private static final URI PROBLEM_TYPE = URI.create("about:blank");
+
+    // 400 — validation and malformed input
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    ResponseEntity<ProblemDetail> invalidBody(MethodArgumentNotValidException ex,
+                                               HttpServletRequest request) {
+        String detail = ex.getBindingResult().getFieldErrors().stream()
+                .map(error -> error.getField() + " " + error.getDefaultMessage())
+                .findFirst()
+                .orElse("Request body failed validation");
+        return problemResponse(HttpStatus.BAD_REQUEST, "Invalid request", detail, request);
     }
 
-    @ExceptionHandler(InvalidExpiryException.class)
-    ProblemDetail invalidExpiry(InvalidExpiryException ex) {
-        return problem(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid expiration", ex.getMessage());
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    ResponseEntity<ProblemDetail> unreadableBody(HttpMessageNotReadableException ex,
+                                                  HttpServletRequest request) {
+        return problemResponse(HttpStatus.BAD_REQUEST, "Invalid request",
+                "Malformed request body", request);
     }
 
-    @ExceptionHandler(PasswordNotAllowedException.class)
-    ProblemDetail passwordNotAllowed(PasswordNotAllowedException ex) {
-        return problem(HttpStatus.FORBIDDEN, "Password protection not available", ex.getMessage());
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    ResponseEntity<ProblemDetail> typeMismatch(MethodArgumentTypeMismatchException ex,
+                                               HttpServletRequest request) {
+        return problemResponse(HttpStatus.BAD_REQUEST, "Invalid request parameter",
+                "Invalid value for " + ex.getName(), request);
     }
 
-    @ExceptionHandler(AliasNotAllowedException.class)
-    ProblemDetail aliasNotAllowed(AliasNotAllowedException ex) {
-        return problem(HttpStatus.FORBIDDEN, "Custom aliases require the paid plan", ex.getMessage());
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    ResponseEntity<ProblemDetail> missingParameter(
+            MissingServletRequestParameterException ex, HttpServletRequest request) {
+        return problemResponse(HttpStatus.BAD_REQUEST, "Invalid request",
+                "Required request parameter '" + ex.getParameterName() + "' is missing", request);
     }
 
-    @ExceptionHandler(InvalidAliasException.class)
-    ProblemDetail invalidAlias(InvalidAliasException ex) {
-        return problem(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid alias", ex.getMessage());
+    @ExceptionHandler(MissingRequestHeaderException.class)
+    ResponseEntity<ProblemDetail> missingHeader(
+            MissingRequestHeaderException ex, HttpServletRequest request) {
+        return problemResponse(HttpStatus.BAD_REQUEST, "Invalid request",
+                "Required header '" + ex.getHeaderName() + "' is missing", request);
     }
 
-    @ExceptionHandler(ShortCodeConflictException.class)
-    ProblemDetail conflict(ShortCodeConflictException ex) {
-        return problem(HttpStatus.CONFLICT, "Short code already taken", ex.getMessage());
-    }
-
-    @ExceptionHandler(ShortCodeGenerationException.class)
-    ProblemDetail exhausted(ShortCodeGenerationException ex) {
-        return problem(HttpStatus.SERVICE_UNAVAILABLE,
-                "Could not allocate a short code", ex.getMessage());
-    }
-
-    @ExceptionHandler(LinkNotFoundException.class)
-    ResponseEntity<ProblemDetail> linkNotFound(LinkNotFoundException ex, HttpServletRequest request) {
-        return problemResponse(HttpStatus.NOT_FOUND, "Link not found", ex.getMessage(), request);
-    }
-
-    @ExceptionHandler(InvalidLinkUpdateException.class)
-    ResponseEntity<ProblemDetail> invalidLinkUpdate(InvalidLinkUpdateException ex,
-                                                     HttpServletRequest request) {
-        return problemResponse(
-                HttpStatus.UNPROCESSABLE_ENTITY, "Invalid link update", ex.getMessage(), request);
+    @ExceptionHandler(IllegalArgumentException.class)
+    ResponseEntity<ProblemDetail> illegalArgument(IllegalArgumentException ex,
+                                                  HttpServletRequest request) {
+        return problemResponse(HttpStatus.BAD_REQUEST, "Invalid request", ex.getMessage(), request);
     }
 
     @ExceptionHandler(InvalidLinkPasswordException.class)
-    ProblemDetail invalidLinkPassword(InvalidLinkPasswordException ex) {
-        return problem(HttpStatus.BAD_REQUEST, "Invalid link password", ex.getMessage());
+    ResponseEntity<ProblemDetail> invalidLinkPassword(
+            InvalidLinkPasswordException ex, HttpServletRequest request) {
+        return problemResponse(HttpStatus.BAD_REQUEST, "Invalid link password",
+                ex.getMessage(), request);
     }
 
-    @ExceptionHandler(InvalidReportException.class)
-    ProblemDetail invalidReport(InvalidReportException ex) {
-        return problem(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid report", ex.getMessage());
+    @ExceptionHandler(InvalidPasswordException.class)
+    ResponseEntity<ProblemDetail> invalidPassword(InvalidPasswordException ex,
+                                                  HttpServletRequest request) {
+        return problemResponse(HttpStatus.BAD_REQUEST, "Invalid password",
+                ex.getMessage(), request);
     }
 
     @ExceptionHandler(LinkNotProtectedException.class)
-    ProblemDetail linkNotProtected(LinkNotProtectedException ex) {
-        return problem(HttpStatus.BAD_REQUEST, "Link not protected", ex.getMessage());
+    ResponseEntity<ProblemDetail> linkNotProtected(LinkNotProtectedException ex,
+                                                   HttpServletRequest request) {
+        return problemResponse(HttpStatus.BAD_REQUEST, "Link not protected",
+                ex.getMessage(), request);
     }
 
-    @ExceptionHandler(LinkNotVerifiableException.class)
-    ProblemDetail linkNotVerifiable(LinkNotVerifiableException ex) {
-        return problem(HttpStatus.UNPROCESSABLE_ENTITY, "Link not verifiable", ex.getMessage());
+    @ExceptionHandler(ResponseStatusException.class)
+    ResponseEntity<ProblemDetail> responseStatus(ResponseStatusException ex,
+                                                 HttpServletRequest request) {
+        HttpStatusCode code = ex.getStatusCode();
+        HttpStatus resolved = HttpStatus.resolve(code.value());
+        ProblemDetail detail = problem(code,
+                resolved == null ? "Request failed" : resolved.getReasonPhrase(),
+                ex.getReason(), request);
+        return response(code, detail);
+    }
+
+    // 401 — authentication
+    @ExceptionHandler(InvalidCredentialsException.class)
+    ResponseEntity<ProblemDetail> invalidCredentials(
+            InvalidCredentialsException ex, HttpServletRequest request) {
+        ProblemDetail detail = problem(HttpStatus.UNAUTHORIZED, "Invalid credentials",
+                ex.getMessage(), request);
+        return builder(HttpStatus.UNAUTHORIZED)
+                .headers(headers -> headers.set(
+                        HttpHeaders.WWW_AUTHENTICATE, "Bearer realm=\"shortly\""))
+                .body(detail);
+    }
+
+    @ExceptionHandler(AccountUnavailableException.class)
+    ResponseEntity<ProblemDetail> accountUnavailable(
+            AccountUnavailableException ex, HttpServletRequest request) {
+        ProblemDetail detail = problem(HttpStatus.UNAUTHORIZED, "Authentication required",
+                ex.getMessage(), request);
+        return builder(HttpStatus.UNAUTHORIZED)
+                .headers(headers -> headers.set(
+                        HttpHeaders.WWW_AUTHENTICATE, "Bearer realm=\"shortly\""))
+                .body(detail);
     }
 
     @ExceptionHandler(IncorrectLinkPasswordException.class)
@@ -129,139 +174,206 @@ public class ApiExceptionHandler {
                 ex.getMessage(), request);
     }
 
-    @ExceptionHandler(StatusChangeNotAllowedException.class)
-    ResponseEntity<ProblemDetail> statusChangeNotAllowed(StatusChangeNotAllowedException ex,
-                                                          HttpServletRequest request) {
-        return problemResponse(HttpStatus.FORBIDDEN, "Status change not allowed",
+    // 403 — authorization / entitlement
+    @ExceptionHandler(PasswordNotAllowedException.class)
+    ResponseEntity<ProblemDetail> passwordNotAllowed(
+            PasswordNotAllowedException ex, HttpServletRequest request) {
+        return problemResponse(HttpStatus.FORBIDDEN, "Password protection not available",
                 ex.getMessage(), request);
     }
 
-    @ExceptionHandler(AdminResourceNotFoundException.class)
-    ProblemDetail adminResourceNotFound(AdminResourceNotFoundException ex) {
-        return problem(HttpStatus.NOT_FOUND, "Resource not found", ex.getMessage());
+    @ExceptionHandler(AliasNotAllowedException.class)
+    ResponseEntity<ProblemDetail> aliasNotAllowed(AliasNotAllowedException ex,
+                                                  HttpServletRequest request) {
+        return problemResponse(HttpStatus.FORBIDDEN, "Custom aliases require the paid plan",
+                ex.getMessage(), request);
     }
 
-    @ExceptionHandler(IllegalArgumentException.class)
-    ProblemDetail illegalArgument(IllegalArgumentException ex) {
-        return problem(HttpStatus.BAD_REQUEST, "Invalid request", ex.getMessage());
+    @ExceptionHandler(StatusChangeNotAllowedException.class)
+    ResponseEntity<ProblemDetail> statusChangeNotAllowed(
+            StatusChangeNotAllowedException ex, HttpServletRequest request) {
+        return problemResponse(HttpStatus.FORBIDDEN, "Status change not allowed",
+                ex.getMessage(), request);
     }
 
     @ExceptionHandler(PlanQuotaExceededException.class)
     ResponseEntity<ProblemDetail> planQuotaExceeded(
             PlanQuotaExceededException ex, HttpServletRequest request) {
-        ProblemDetail problem = problem(
-                HttpStatus.FORBIDDEN, "Plan limit reached", ex.getMessage());
-        problem.setInstance(URI.create(request.getRequestURI()));
-        problem.setProperty("limit", ex.limit());
-        return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                .cacheControl(CacheControl.noStore())
-                .body(problem);
+        ProblemDetail detail = problem(HttpStatus.FORBIDDEN, "Plan limit reached",
+                ex.getMessage(), request);
+        detail.setProperty("limit", ex.limit());
+        return response(HttpStatus.FORBIDDEN, detail);
     }
 
-    @ExceptionHandler(PayPalException.class)
-    ProblemDetail paypalFailure(PayPalException ex) {
-        return problem(HttpStatus.BAD_GATEWAY, "Payment provider unavailable", ex.getMessage());
+    // 404 — missing resources
+    @ExceptionHandler(LinkNotFoundException.class)
+    ResponseEntity<ProblemDetail> linkNotFound(LinkNotFoundException ex,
+                                               HttpServletRequest request) {
+        return problemResponse(HttpStatus.NOT_FOUND, "Link not found", ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(AdminResourceNotFoundException.class)
+    ResponseEntity<ProblemDetail> adminResourceNotFound(
+            AdminResourceNotFoundException ex, HttpServletRequest request) {
+        return problemResponse(HttpStatus.NOT_FOUND, "Resource not found",
+                ex.getMessage(), request);
+    }
+
+    /** Static/unmapped paths are framework 404s, never internal failures. */
+    @ExceptionHandler(NoResourceFoundException.class)
+    ResponseEntity<ProblemDetail> noResource(NoResourceFoundException ex,
+                                             HttpServletRequest request) {
+        return problemResponse(HttpStatus.NOT_FOUND, "Resource not found",
+                "The requested resource does not exist.", request);
+    }
+
+    // 409 — conflicts
+    @ExceptionHandler(ShortCodeConflictException.class)
+    ResponseEntity<ProblemDetail> conflict(ShortCodeConflictException ex,
+                                           HttpServletRequest request) {
+        return problemResponse(HttpStatus.CONFLICT, "Short code already taken",
+                ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(EmailAlreadyRegisteredException.class)
+    ResponseEntity<ProblemDetail> emailAlreadyRegistered(
+            EmailAlreadyRegisteredException ex, HttpServletRequest request) {
+        return problemResponse(HttpStatus.CONFLICT, "Email already registered",
+                ex.getMessage(), request);
     }
 
     @ExceptionHandler(OptimisticLockingFailureException.class)
-    ResponseEntity<ProblemDetail> concurrentModification(OptimisticLockingFailureException ex,
-                                                          HttpServletRequest request) {
+    ResponseEntity<ProblemDetail> concurrentModification(
+            OptimisticLockingFailureException ex, HttpServletRequest request) {
         return problemResponse(HttpStatus.CONFLICT, "Concurrent modification",
                 "The link was changed by another request. Reload it and retry.", request);
     }
 
-    @ExceptionHandler(EmailAlreadyRegisteredException.class)
-    ProblemDetail emailAlreadyRegistered(EmailAlreadyRegisteredException ex) {
-        return problem(HttpStatus.CONFLICT, "Email already registered", ex.getMessage());
+    // 405 / 415 — framework method and media type errors
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    ResponseEntity<ProblemDetail> methodNotSupported(
+            HttpRequestMethodNotSupportedException ex, HttpServletRequest request) {
+        String detail = ex.getMethod() + " is not supported for this resource";
+        ResponseEntity.BodyBuilder responseBuilder = builder(HttpStatus.METHOD_NOT_ALLOWED);
+        if (ex.getSupportedHttpMethods() != null) {
+            responseBuilder.headers(headers -> headers.setAllow(ex.getSupportedHttpMethods()));
+        }
+        return responseBuilder.body(
+                problem(HttpStatus.METHOD_NOT_ALLOWED, "Method not allowed", detail, request));
     }
 
-    @ExceptionHandler(InvalidPasswordException.class)
-    ProblemDetail invalidPassword(InvalidPasswordException ex) {
-        return problem(HttpStatus.BAD_REQUEST, "Invalid password", ex.getMessage());
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    ResponseEntity<ProblemDetail> mediaTypeNotSupported(
+            HttpMediaTypeNotSupportedException ex, HttpServletRequest request) {
+        String detail = "Content-Type '" + ex.getContentType() + "' is not supported";
+        return problemResponse(HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                "Unsupported media type", detail, request);
     }
 
-    @ExceptionHandler(InvalidCredentialsException.class)
-    ResponseEntity<ProblemDetail> invalidCredentials(InvalidCredentialsException ex) {
-        ProblemDetail problem = problem(
-                HttpStatus.UNAUTHORIZED, "Invalid credentials", ex.getMessage());
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .header(HttpHeaders.WWW_AUTHENTICATE, "Bearer realm=\"shortly\"")
-                .cacheControl(CacheControl.noStore())
-                .body(problem);
+    // 422 — semantically invalid but well-formed input
+    @ExceptionHandler(InvalidUrlException.class)
+    ResponseEntity<ProblemDetail> invalidUrl(InvalidUrlException ex,
+                                             HttpServletRequest request) {
+        return problemResponse(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid destination URL",
+                ex.getMessage(), request);
     }
 
-    @ExceptionHandler(AccountUnavailableException.class)
-    ResponseEntity<ProblemDetail> accountUnavailable(AccountUnavailableException ex) {
-        ProblemDetail problem = problem(
-                HttpStatus.UNAUTHORIZED, "Authentication required", ex.getMessage());
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .header(HttpHeaders.WWW_AUTHENTICATE, "Bearer realm=\"shortly\"")
-                .cacheControl(CacheControl.noStore())
-                .body(problem);
-    }
-
-    @ExceptionHandler(RateLimitExceededException.class)
-    ResponseEntity<ProblemDetail> rateLimited(RateLimitExceededException ex, HttpServletRequest request) {
-        ProblemDetail problem = problem(HttpStatus.TOO_MANY_REQUESTS, "Too many requests", ex.getMessage());
-        problem.setInstance(URI.create(request.getRequestURI()));
-        problem.setProperty("policy", ex.policy());
-        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
-                .header(HttpHeaders.RETRY_AFTER, Long.toString(ex.retryAfterSeconds()))
-                .cacheControl(CacheControl.noStore())
-                .body(problem);
-    }
-
-    /** Keeps framework-level 4xx errors in the same RFC 9457 contract. */
-    @ExceptionHandler(ResponseStatusException.class)
-    ResponseEntity<ProblemDetail> responseStatus(ResponseStatusException ex,
-                                                  HttpServletRequest request) {
-        HttpStatusCode code = ex.getStatusCode();
-        HttpStatus resolved = HttpStatus.resolve(code.value());
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(code, ex.getReason());
-        problem.setTitle(resolved == null ? "Request failed" : resolved.getReasonPhrase());
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(code)
-                .cacheControl(CacheControl.noStore())
-                .body(problem);
-    }
-
-    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    ResponseEntity<ProblemDetail> typeMismatch(MethodArgumentTypeMismatchException ex,
+    @ExceptionHandler(InvalidExpiryException.class)
+    ResponseEntity<ProblemDetail> invalidExpiry(InvalidExpiryException ex,
                                                 HttpServletRequest request) {
-        ProblemDetail problem = problem(HttpStatus.BAD_REQUEST,
-                "Invalid request parameter", "Invalid value for " + ex.getName());
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .cacheControl(CacheControl.noStore())
-                .body(problem);
+        return problemResponse(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid expiration",
+                ex.getMessage(), request);
     }
 
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    ProblemDetail invalidBody(MethodArgumentNotValidException ex) {
-        String detail = ex.getBindingResult().getFieldErrors().stream()
-                .map(error -> error.getField() + " " + error.getDefaultMessage())
-                .findFirst()
-                .orElse("Request body failed validation");
-        return problem(HttpStatus.BAD_REQUEST, "Invalid request", detail);
+    @ExceptionHandler(InvalidAliasException.class)
+    ResponseEntity<ProblemDetail> invalidAlias(InvalidAliasException ex,
+                                               HttpServletRequest request) {
+        return problemResponse(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid alias",
+                ex.getMessage(), request);
     }
 
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    ProblemDetail unreadableBody(HttpMessageNotReadableException ex) {
-        return problem(HttpStatus.BAD_REQUEST, "Invalid request", "Malformed request body");
+    @ExceptionHandler(InvalidLinkUpdateException.class)
+    ResponseEntity<ProblemDetail> invalidLinkUpdate(
+            InvalidLinkUpdateException ex, HttpServletRequest request) {
+        return problemResponse(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid link update",
+                ex.getMessage(), request);
     }
 
-    private ProblemDetail problem(HttpStatus status, String title, String detail) {
+    @ExceptionHandler(InvalidReportException.class)
+    ResponseEntity<ProblemDetail> invalidReport(InvalidReportException ex,
+                                                HttpServletRequest request) {
+        return problemResponse(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid report",
+                ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(LinkNotVerifiableException.class)
+    ResponseEntity<ProblemDetail> linkNotVerifiable(
+            LinkNotVerifiableException ex, HttpServletRequest request) {
+        return problemResponse(HttpStatus.UNPROCESSABLE_ENTITY, "Link not verifiable",
+                ex.getMessage(), request);
+    }
+
+    // 429 — throttling
+    @ExceptionHandler(RateLimitExceededException.class)
+    ResponseEntity<ProblemDetail> rateLimited(RateLimitExceededException ex,
+                                              HttpServletRequest request) {
+        ProblemDetail detail = problem(HttpStatus.TOO_MANY_REQUESTS, "Too many requests",
+                ex.getMessage(), request);
+        detail.setProperty("policy", ex.policy());
+        return builder(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(ex.retryAfterSeconds()))
+                .body(detail);
+    }
+
+    // 502 / 503 — upstream or resource exhaustion
+    @ExceptionHandler(PayPalException.class)
+    ResponseEntity<ProblemDetail> paypalFailure(PayPalException ex,
+                                                HttpServletRequest request) {
+        return problemResponse(HttpStatus.BAD_GATEWAY, "Payment provider unavailable",
+                ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(ShortCodeGenerationException.class)
+    ResponseEntity<ProblemDetail> exhausted(ShortCodeGenerationException ex,
+                                            HttpServletRequest request) {
+        return problemResponse(HttpStatus.SERVICE_UNAVAILABLE,
+                "Could not allocate a short code", ex.getMessage(), request);
+    }
+
+    /** Last resort: safe client message, correlated server-side log. */
+    @ExceptionHandler(Exception.class)
+    ResponseEntity<ProblemDetail> unexpected(Exception ex, HttpServletRequest request) {
+        String incidentId = UUID.randomUUID().toString();
+        log.error("Unhandled exception [incidentId={}] {} {}",
+                incidentId, request.getMethod(), request.getRequestURI(), ex);
+
+        ProblemDetail detail = problem(HttpStatus.INTERNAL_SERVER_ERROR,
+                "Internal server error",
+                "An unexpected error occurred. Quote the incident id when reporting this.",
+                request);
+        detail.setProperty("incidentId", incidentId);
+        return response(HttpStatus.INTERNAL_SERVER_ERROR, detail);
+    }
+
+    private ProblemDetail problem(HttpStatusCode status, String title, String detail,
+                                  HttpServletRequest request) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
         problem.setTitle(title);
+        problem.setType(PROBLEM_TYPE);
+        problem.setInstance(URI.create(request.getRequestURI()));
         return problem;
     }
 
-    private ResponseEntity<ProblemDetail> problemResponse(HttpStatus status, String title,
-                                                           String detail, HttpServletRequest request) {
-        ProblemDetail problem = problem(status, title, detail);
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(status)
-                .cacheControl(CacheControl.noStore())
-                .body(problem);
+    private ResponseEntity.BodyBuilder builder(HttpStatusCode status) {
+        return ResponseEntity.status(status).cacheControl(CacheControl.noStore());
+    }
+
+    private ResponseEntity<ProblemDetail> response(HttpStatusCode status, ProblemDetail detail) {
+        return builder(status).body(detail);
+    }
+
+    private ResponseEntity<ProblemDetail> problemResponse(
+            HttpStatus status, String title, String detail, HttpServletRequest request) {
+        return response(status, problem(status, title, detail, request));
     }
 }

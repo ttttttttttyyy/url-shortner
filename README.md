@@ -169,8 +169,9 @@ and the deferred email flows are documented in
 `docs/fr-15-subscription-entitlements.md`, admin moderation in
 `docs/fr-16-administration.md`, public reporting in
 `docs/fr-17-reporting.md`, audit history in
-`docs/fr-18-audit-history.md`, and plan limits in
-`docs/fr-19-plan-limits.md`.
+`docs/fr-18-audit-history.md`, plan limits in
+`docs/fr-19-plan-limits.md`, and the global error contract in
+`docs/fr-20-error-handling.md`.
 
 ## Project Scope
 
