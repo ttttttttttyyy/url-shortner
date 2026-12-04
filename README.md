@@ -153,6 +153,9 @@ of your reverse proxy or Docker bridge network; leaving the default on a
 directly exposed port means clients can spoof their address and bypass per-IP
 limits.
 
+Creation and validation decisions are documented in
+`docs/fr-01-url-shortening.md` and `docs/fr-02-url-validation.md`.
+
 Rate-limit state is in memory: it is per instance and resets on restart. See
 `docs/fr-04-guest-creation.md` for the full behavior, the guest-retention
 deferral and the FR-04 boundaries. Authentication endpoints, token handling
@@ -162,7 +165,8 @@ and the deferred email flows are documented in
 `docs/fr-07-link-management.md`, paid custom aliases in
 `docs/fr-08-custom-aliases.md`, basic analytics in
 `docs/fr-09-analytics.md`, paid breakdowns in
-`docs/fr-10-advanced-analytics.md`, link expiration in
+`docs/fr-10-advanced-analytics.md`, QR codes in
+`docs/fr-11-qr-codes.md`, link expiration in
 `docs/fr-12-expiration.md`, password-protected links in
 `docs/fr-13-password-protection.md`, the ad interstitial in
 `docs/fr-14-ad-interstitial.md`, subscriptions and PayPal billing in

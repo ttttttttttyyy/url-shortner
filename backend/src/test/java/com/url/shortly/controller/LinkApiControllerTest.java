@@ -53,6 +53,7 @@ import com.url.shortly.service.FeatureEntitlementService;
 import com.url.shortly.service.FeatureEntitlementService.Feature;
 import com.url.shortly.service.LinkAdvancedAnalytics;
 import com.url.shortly.service.LinkPasswordService;
+import com.url.shortly.service.QrCodeService;
 import com.url.shortly.service.LinkAnalytics;
 import com.url.shortly.service.LinkService;
 import com.url.shortly.service.OwnedLinks;
@@ -113,6 +114,9 @@ class LinkApiControllerTest {
 
     @MockitoBean
     private FeatureEntitlementService entitlements;
+
+    @MockitoBean
+    private QrCodeService qrCodes;
 
     @BeforeEach
     void defaultToGuestCallerWithoutRateLimitPolicies() {
@@ -429,9 +433,20 @@ class LinkApiControllerTest {
 
     @Test
     @DisplayName("GET /api/v1/links/{linkId}/qr returns a QR code")
-    void qrCodeIsNotImplementedYet() throws Exception {
+    void qrCodeReturnsPng() throws Exception {
+        given(callerResolver.current()).willReturn(new CallerContext(7L, PlanTier.FREE));
+        given(linkService.getOwnedLink(7L, 1L)).willReturn(persistedLink());
+        given(shortUrlBuilder.build("abc123")).willReturn("https://sho.rt/abc123");
+        byte[] png = new byte[] { (byte) 0x89, 'P', 'N', 'G' };
+        given(qrCodes.generatePng("https://sho.rt/abc123")).willReturn(png);
+
         mockMvc.perform(get(LINKS + "/1/qr"))
-                .andExpect(status().isNotImplemented());
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.IMAGE_PNG))
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION,
+                        "inline; filename=\"abc123.png\""))
+                .andExpect(content().bytes(png));
     }
 
     @Test

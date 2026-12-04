@@ -8,6 +8,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -47,6 +48,7 @@ import com.url.shortly.service.ClickAnalyticsService;
 import com.url.shortly.service.LinkPasswordService;
 import com.url.shortly.service.LinkService;
 import com.url.shortly.service.OwnedLinks;
+import com.url.shortly.service.QrCodeService;
 import com.url.shortly.service.ShortUrlBuilder;
 import com.url.shortly.service.exeptions.AccountUnavailableException;
 
@@ -70,14 +72,15 @@ public class LinkApiController {
     final AdvancedAnalyticsService advancedAnalytics;
     final LinkPasswordService linkPasswords;
     final FeatureEntitlementService entitlements;
+    final QrCodeService qrCodes;
     final AppProperties properties;
     final Clock clock;
 
     LinkApiController(LinkService linkService, CallerResolver callerResolver,
                       ShortUrlBuilder shortUrlBuilder, ClickAnalyticsService clickAnalytics,
                       AdvancedAnalyticsService advancedAnalytics, LinkPasswordService linkPasswords,
-                      FeatureEntitlementService entitlements, AppProperties properties,
-                      Clock clock) {
+                      FeatureEntitlementService entitlements, QrCodeService qrCodes,
+                      AppProperties properties, Clock clock) {
 
         this.linkService = linkService;
         this.callerResolver = callerResolver;
@@ -86,6 +89,7 @@ public class LinkApiController {
         this.advancedAnalytics = advancedAnalytics;
         this.linkPasswords = linkPasswords;
         this.entitlements = entitlements;
+        this.qrCodes = qrCodes;
         this.properties = properties;
         this.clock = clock;
     }
@@ -308,11 +312,28 @@ public class LinkApiController {
                 .body(AdvancedAnalyticsResponse.from(advancedAnalytics.analytics(linkId, days)));
     }
 
-    /** Generate or retrieve the QR code for an authorized link. */
+    /**
+     * FR-11: QR code for an owned link. The image encodes the configured short
+     * URL, never the request's Host header.
+     */
+    @Operation(summary = "Get a QR code for an owned link",
+            description = "Returns a 256x256 PNG encoding the configured short URL.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "PNG image"),
+            @ApiResponse(responseCode = "401", description = "Authentication required"),
+            @ApiResponse(responseCode = "404", description = "Link not found or not owned by caller")
+    })
     @GetMapping("/{linkId}/qr")
-    public ResponseEntity<Void> getQrCode(@PathVariable Long linkId) {
-        // TODO: verify ownership and generate/return the QR code image.
-        return notImplemented();
+    public ResponseEntity<byte[]> getQrCode(@PathVariable Long linkId) {
+        Link link = linkService.getOwnedLink(authenticatedCaller().userId(), linkId);
+        String shortUrl = shortUrlBuilder.build(link.getShortCode());
+
+        return ResponseEntity.ok()
+                .contentType(MediaType.IMAGE_PNG)
+                .cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "inline; filename=\"" + link.getShortCode() + ".png\"")
+                .body(qrCodes.generatePng(shortUrl));
     }
 
     /**
