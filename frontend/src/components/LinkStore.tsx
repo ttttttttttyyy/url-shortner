@@ -10,6 +10,7 @@ import {
   type ShortenRequest,
   type ShortenedLink,
 } from "@/services/api";
+import { useAuth } from "@/components/AuthProvider";
 
 interface LinkStoreValue {
   links: ShortenedLink[];
@@ -35,40 +36,23 @@ export function LinkStoreProvider({ children }: { children: React.ReactNode }) {
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const [needsAuth, setNeedsAuth] = React.useState(false);
 
-  /** Applies one outcome of `GET /api/v1/links`, shared by load and refresh. */
-  const read = React.useCallback(async () => {
-    try {
-      const items = await listRecentLinks(RECENT_LIMIT);
-      setLinks(items);
-      setNeedsAuth(false);
-      setLoadError(null);
-    } catch (error) {
-      if (error instanceof ApiError && error.code === "AUTH_REQUIRED") {
-        setLinks([]);
-        setNeedsAuth(true);
-        setLoadError(null);
-      } else {
-        setLoadError(
-          error instanceof ApiError ? error.message : "Could not load your links.",
-        );
-      }
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
+  const { status, user } = useAuth();
 
-  React.useEffect(() => {
-    let cancelled = false;
-
-    listRecentLinks(RECENT_LIMIT)
+  /**
+   * Applies one outcome of `GET /api/v1/links`. Shared by the first load, by
+   * every session change and by the "Try again" button.
+   *
+   * Written as a promise chain rather than an `async` function so the effect
+   * that kicks it off never sets state synchronously.
+   */
+  const read = React.useCallback((): Promise<void> => {
+    return listRecentLinks(RECENT_LIMIT)
       .then((items) => {
-        if (cancelled) return;
         setLinks(items);
         setNeedsAuth(false);
         setLoadError(null);
       })
       .catch((error: unknown) => {
-        if (cancelled) return;
         if (error instanceof ApiError && error.code === "AUTH_REQUIRED") {
           setLinks([]);
           setNeedsAuth(true);
@@ -80,14 +64,18 @@ export function LinkStoreProvider({ children }: { children: React.ReactNode }) {
         );
       })
       .finally(() => {
-        if (cancelled) return;
         setIsLoading(false);
       });
-
-    return () => {
-      cancelled = true;
-    };
   }, []);
+
+  /* The list is whatever the backend says the caller owns, so it is re-read
+     whenever the session changes — including on first paint, once the refresh
+     cookie has been resolved, so a signed-in user never sees the signed-out
+     card flash past. */
+  React.useEffect(() => {
+    if (status === "loading") return;
+    void read();
+  }, [status, user, read]);
 
   const add = React.useCallback((link: ShortenedLink) => {
     setLinks((current) =>

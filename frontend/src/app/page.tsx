@@ -5,6 +5,7 @@ import Hero from "@/components/Hero";
 import RecentLinks from "@/components/RecentLinks";
 import Features from "@/components/Features";
 import Footer from "@/components/Footer";
+import { AuthProvider } from "@/components/AuthProvider";
 import { LinkStoreProvider } from "@/components/LinkStore";
 
 export default function Home() {
@@ -13,17 +14,21 @@ export default function Home() {
        OS-level "reduce motion" setting; CSS animations are handled in
        globals.css by the same media query. */
     <MotionConfig reducedMotion="user">
-      <LinkStoreProvider>
-        <Navbar />
+      {/* Auth sits outside the link store: the store re-reads the backend
+          whenever the session changes. */}
+      <AuthProvider>
+        <LinkStoreProvider>
+          <Navbar />
 
-        <main>
-          <Hero />
-          <RecentLinks />
-          <Features />
-        </main>
+          <main>
+            <Hero />
+            <RecentLinks />
+            <Features />
+          </main>
 
-        <Footer />
-      </LinkStoreProvider>
+          <Footer />
+        </LinkStoreProvider>
+      </AuthProvider>
     </MotionConfig>
   );
 }
