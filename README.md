@@ -109,10 +109,14 @@ variables:
 | `RATE_LIMIT_GUEST_CREATE` | `5` | Guest creations per address per burst window |
 | `RATE_LIMIT_GUEST_CREATE_DAILY` | `50` | Guest sustained rate per 24 hours; `0` disables |
 | `RATE_LIMIT_GLOBAL_GUEST_CREATE` | `0` | Optional per-instance global cap; `0` disables |
-| `RATE_LIMIT_USER_CREATE` | `30` | Authenticated creations per user per window (FR-05) |
+| `RATE_LIMIT_USER_CREATE` | `30` | Free creations per user per window (FR-05/FR-19) |
+| `RATE_LIMIT_PAID_CREATE` | `120` | Paid creations per user per window (FR-19) |
+| `PLAN_FREE_MAX_LINKS` | `100` | Free account link quota; creation stops at the limit (FR-19) |
+| `PLAN_PAID_MAX_LINKS` | `-1` | Paid account link quota (`-1` = unlimited) |
 | `RATE_LIMIT_REGISTER` | `5` | Registrations per address per window (FR-05) |
 | `RATE_LIMIT_LOGIN` | `10` | Login attempts per account per window (FR-05) |
 | `RATE_LIMIT_LOGIN_IP` | `60` | Login attempts per address per window (FR-05) |
+| `RATE_LIMIT_REPORT` | `10` | Abuse reports per address per window (FR-17) |
 | `TRUSTED_PROXIES` | loopback only | Java regex of direct peers allowed to supply `X-Forwarded-For` |
 
 Authentication (FR-05) uses a short-lived bearer JWT plus an opaque refresh
@@ -131,6 +135,12 @@ cookie. Configure it with:
 | `AUTH_REFRESH_COOKIE_SAME_SITE` | `Lax` | Refresh cookie `SameSite` attribute |
 | `BCRYPT_STRENGTH` | `10` | Password hashing cost |
 | `CORS_ALLOWED_ORIGINS` | localhost dev origins | Explicit browser origin allow-list |
+| `PAYPAL_MODE` | `sandbox` | PayPal API mode (`sandbox` or `live`) |
+| `PAYPAL_CLIENT_ID` | empty | PayPal OAuth client id |
+| `PAYPAL_CLIENT_SECRET` | empty | PayPal OAuth secret |
+| `PAYPAL_WEBHOOK_ID` | empty | Webhook id used for signature verification |
+| `PAID_PRICE_AMOUNT` | `9.99` | Paid plan checkout amount |
+| `PAID_PRICE_CURRENCY` | `USD` | Paid plan checkout currency |
 
 `TRUSTED_PROXIES` is a regex, not a CIDR list. The default is:
 
@@ -143,6 +153,9 @@ of your reverse proxy or Docker bridge network; leaving the default on a
 directly exposed port means clients can spoof their address and bypass per-IP
 limits.
 
+Creation and validation decisions are documented in
+`docs/fr-01-url-shortening.md` and `docs/fr-02-url-validation.md`.
+
 Rate-limit state is in memory: it is per instance and resets on restart. See
 `docs/fr-04-guest-creation.md` for the full behavior, the guest-retention
 deferral and the FR-04 boundaries. Authentication endpoints, token handling
@@ -152,9 +165,22 @@ and the deferred email flows are documented in
 `docs/fr-07-link-management.md`, paid custom aliases in
 `docs/fr-08-custom-aliases.md`, basic analytics in
 `docs/fr-09-analytics.md`, paid breakdowns in
-`docs/fr-10-advanced-analytics.md`, link expiration in
-`docs/fr-12-expiration.md`, and password-protected links in
-`docs/fr-13-password-protection.md`.
+`docs/fr-10-advanced-analytics.md`, QR codes in
+`docs/fr-11-qr-codes.md`, link expiration in
+`docs/fr-12-expiration.md`, password-protected links in
+`docs/fr-13-password-protection.md`, the ad interstitial in
+`docs/fr-14-ad-interstitial.md`, subscriptions and PayPal billing in
+`docs/fr-15-subscription-entitlements.md`, admin moderation in
+`docs/fr-16-administration.md`, public reporting in
+`docs/fr-17-reporting.md`, audit history in
+`docs/fr-18-audit-history.md`, plan limits in
+`docs/fr-19-plan-limits.md`, and the global error contract in
+`docs/fr-20-error-handling.md`.
+
+Backend package structure and dependency rules are described in
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). To skip formatting-only commits in
+`git blame`, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once
+after cloning; GitHub's blame view picks up the file automatically.
 
 ## Project Scope
 

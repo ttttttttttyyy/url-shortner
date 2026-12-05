@@ -199,7 +199,9 @@ app:
       guest-link-creation-daily: ${RATE_LIMIT_GUEST_CREATE_DAILY:50}
       # Per-instance safety valve; 0 disables. Move to Redis before scaling out.
       global-guest-link-creation: ${RATE_LIMIT_GLOBAL_GUEST_CREATE:0}
+      # Plan-scoped link creation rates: free and paid use separate buckets.
       user-link-creation: ${RATE_LIMIT_USER_CREATE:30}
+      paid-link-creation: ${RATE_LIMIT_PAID_CREATE:120}
       # Per-account login attempts (keyed by a hash of the normalized email).
       login-attempts: ${RATE_LIMIT_LOGIN:10}
       # Per-address login attempts; higher because NAT shares one address.
@@ -207,7 +209,17 @@ app:
       # Registration attempts per address.
       registration-attempts: ${RATE_LIMIT_REGISTER:5}
       password-verification: ${RATE_LIMIT_PASSWORD_VERIFY:10}
+      # Abuse reports per address per window.
+      report-attempts: ${RATE_LIMIT_REPORT:10}
 
+  billing:
+    paid-price-amount: ${PAID_PRICE_AMOUNT:9.99}
+    paid-price-currency: ${PAID_PRICE_CURRENCY:USD}
+    paypal:
+      mode: ${PAYPAL_MODE:sandbox}
+      client-id: ${PAYPAL_CLIENT_ID:}
+      client-secret: ${PAYPAL_CLIENT_SECRET:}
+      webhook-id: ${PAYPAL_WEBHOOK_ID:}
   ads:
     enabled: ${ADS_ENABLED:true}
     interstitial:
@@ -216,6 +228,7 @@ app:
       script-url: ${ADS_SCRIPT_URL:}
       continue-delay-seconds: ${ADS_CONTINUE_DELAY_SECONDS:0}
       require-user-action: true
+      continue-token-ttl: ${ADS_CONTINUE_TTL:10m}
 
   plans:
     free: # placeholder limits pending project-owner decision

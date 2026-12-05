@@ -10,8 +10,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableScheduling
 public class ShortlyApplication {
 
-	public static void main(String[] args) {
-		SpringApplication.run(ShortlyApplication.class, args);
-	}
+    public static void main(String[] args) {
+        SpringApplication.run(ShortlyApplication.class, args);
+    }
 
 }

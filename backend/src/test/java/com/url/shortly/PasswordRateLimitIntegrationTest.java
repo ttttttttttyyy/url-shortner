@@ -22,8 +22,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import com.jayway.jsonpath.JsonPath;
-import com.url.shortly.enums.PlanTier;
-import com.url.shortly.service.PlanTierResolver;
+import com.url.shortly.shared.domain.PlanTier;
+import com.url.shortly.subscriptions.service.PlanTierResolver;
 
 /** FR-13: password guessing is throttled per address and per link. */
 @SpringBootTest

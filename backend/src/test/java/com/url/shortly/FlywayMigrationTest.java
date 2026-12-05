@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
  *
  * <p>The application test profile uses {@code ddl-auto: create-drop} so it does
  * not exercise the migration files. This test closes that gap: it applies V1
- * through V4, then checks the identity/analytics schema, uniqueness constraints
+ * through V6, then checks the schema, uniqueness constraints
  * and the foreign-key actions for users, sessions and clicks.
  */
 class FlywayMigrationTest {
@@ -29,7 +29,7 @@ class FlywayMigrationTest {
             "jdbc:h2:mem:shortly_migrations;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
 
     @Test
-    @DisplayName("V1 through V4 apply cleanly and enforce the identity constraints")
+    @DisplayName("V1 through V10 apply cleanly and enforce the identity constraints")
     void migrationsApplyCleanly() throws Exception {
         MigrateResult result = Flyway.configure()
                 .dataSource(URL, "sa", "")
@@ -37,10 +37,10 @@ class FlywayMigrationTest {
                 .load()
                 .migrate();
 
-        assertThat(result.migrationsExecuted).isEqualTo(4);
+        assertThat(result.migrationsExecuted).isEqualTo(10);
 
         try (Connection connection = DriverManager.getConnection(URL, "sa", "")) {
-            assertThat(appliedMigrations(connection)).isEqualTo(4);
+            assertThat(appliedMigrations(connection)).isEqualTo(10);
 
             long userId = insertUser(connection, "migration@example.com");
 
@@ -56,8 +56,24 @@ class FlywayMigrationTest {
                     insertSession(connection, userId, "a".repeat(64), "family-2"))
                     .isInstanceOf(SQLException.class);
 
+            // V8: two subscriptions cannot claim the same PayPal order, while
+            // rows with no provider reference remain allowed.
+            insertSubscription(connection, userId, null);
+            insertSubscription(connection, userId, null);
+            insertSubscription(connection, userId, "order-1");
+            assertThatThrownBy(() -> insertSubscription(connection, userId, "order-1"))
+                    .isInstanceOf(SQLException.class);
+
             long linkId = insertLink(connection, "migrate1", userId);
             insertClick(connection, linkId);
+            insertReport(connection, linkId);
+
+            try (Statement statement = connection.createStatement();
+                 ResultSet rs = statement.executeQuery(
+                         "SELECT show_ad FROM link WHERE short_code = 'migrate1'")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getBoolean(1)).isTrue();
+            }
 
             try (Statement statement = connection.createStatement();
                  ResultSet rs = statement.executeQuery(
@@ -96,6 +112,12 @@ class FlywayMigrationTest {
             }
             try (Statement statement = connection.createStatement();
                  ResultSet rs = statement.executeQuery("SELECT COUNT(*) FROM click_event")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getInt(1)).isZero();
+            }
+
+            try (Statement statement = connection.createStatement();
+                 ResultSet rs = statement.executeQuery("SELECT COUNT(*) FROM link_report")) {
                 assertThat(rs.next()).isTrue();
                 assertThat(rs.getInt(1)).isZero();
             }
@@ -168,6 +190,35 @@ class FlywayMigrationTest {
                 assertThat(keys.next()).isTrue();
                 return keys.getLong(1);
             }
+        }
+    }
+
+    private static void insertSubscription(Connection connection, long userId, String reference)
+            throws SQLException {
+        try (PreparedStatement insert = connection.prepareStatement(
+                """
+                INSERT INTO subscription
+                    (user_id, plan_code, status, started_at, created_at, updated_at,
+                     external_reference)
+                VALUES (?, 'PAID', 'ACTIVE', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP,
+                        CURRENT_TIMESTAMP, ?)
+                """)) {
+            insert.setLong(1, userId);
+            insert.setString(2, reference);
+            insert.executeUpdate();
+        }
+    }
+
+    private static void insertReport(Connection connection, long linkId) throws SQLException {
+        try (PreparedStatement insert = connection.prepareStatement(
+                """
+                INSERT INTO link_report
+                    (link_id, reason, reporter_hash, status, created_at)
+                VALUES (?, 'spam', ?, 'OPEN', CURRENT_TIMESTAMP)
+                """)) {
+            insert.setLong(1, linkId);
+            insert.setString(2, "a".repeat(64));
+            insert.executeUpdate();
         }
     }
 

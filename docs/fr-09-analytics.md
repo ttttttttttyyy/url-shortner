@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Status | Implemented (uncommitted) |
+| Status | Implemented |
 | Scope | Click recording on eligible redirects, `GET /api/v1/links/{linkId}/analytics` |
 | Source | Statement of Work v1.0, FR-09 and proposed endpoint inventory §7.2 |
 | Related code | `V3__click_analytics.sql`, `V4__advanced_analytics.sql`, `ClickEvent`, `ClickAnalyticsServiceImp`, `LinkController`, `LinkApiController` |
