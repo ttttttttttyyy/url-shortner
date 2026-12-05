@@ -1,9 +1,5 @@
 package com.url.shortly.links.service.impl;
 
-import com.url.shortly.links.support.LinkResolution;
-import com.url.shortly.links.support.ShortCodeGenerator;
-import com.url.shortly.shared.error.exceptions.InvalidLinkPasswordException;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -31,22 +27,23 @@ import org.mockito.quality.Strictness;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-import com.url.shortly.shared.security.CallerContext;
 import com.url.shortly.links.dto.CreateLinkRequest;
 import com.url.shortly.links.entity.Link;
-import com.url.shortly.shared.domain.LinkStatus;
 import com.url.shortly.links.repository.LinkRepository;
-import com.url.shortly.shared.config.AppProperties;
-import com.url.shortly.shared.domain.PlanTier;
-import com.url.shortly.subscriptions.service.FeatureEntitlementService;
-import com.url.shortly.subscriptions.service.PlanQuotaService;
+import com.url.shortly.links.support.LinkResolution;
 import com.url.shortly.links.support.LinkResolution.Outcome;
+import com.url.shortly.links.support.ShortCodeGenerator;
+import com.url.shortly.links.support.UrlValidator;
+import com.url.shortly.shared.config.AppProperties;
+import com.url.shortly.shared.domain.LinkStatus;
+import com.url.shortly.shared.domain.PlanTier;
 import com.url.shortly.shared.error.exceptions.AliasNotAllowedException;
 import com.url.shortly.shared.error.exceptions.InvalidExpiryException;
 import com.url.shortly.shared.error.exceptions.PasswordNotAllowedException;
 import com.url.shortly.shared.error.exceptions.ShortCodeConflictException;
-import com.url.shortly.links.service.impl.LinkServiceImpl;
-import com.url.shortly.links.support.UrlValidator;
+import com.url.shortly.shared.security.CallerContext;
+import com.url.shortly.subscriptions.service.FeatureEntitlementService;
+import com.url.shortly.subscriptions.service.PlanQuotaService;
 
 /**
  * Unit tests for the createLink paths: generated codes, custom aliases,

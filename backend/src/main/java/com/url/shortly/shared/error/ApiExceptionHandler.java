@@ -278,42 +278,42 @@ public class ApiExceptionHandler {
     @ExceptionHandler(InvalidUrlException.class)
     ResponseEntity<ProblemDetail> invalidUrl(InvalidUrlException ex,
                                              HttpServletRequest request) {
-        return problemResponse(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid destination URL",
+        return problemResponse(HttpStatus.UNPROCESSABLE_CONTENT, "Invalid destination URL",
                 ex.getMessage(), request);
     }
 
     @ExceptionHandler(InvalidExpiryException.class)
     ResponseEntity<ProblemDetail> invalidExpiry(InvalidExpiryException ex,
                                                 HttpServletRequest request) {
-        return problemResponse(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid expiration",
+        return problemResponse(HttpStatus.UNPROCESSABLE_CONTENT, "Invalid expiration",
                 ex.getMessage(), request);
     }
 
     @ExceptionHandler(InvalidAliasException.class)
     ResponseEntity<ProblemDetail> invalidAlias(InvalidAliasException ex,
                                                HttpServletRequest request) {
-        return problemResponse(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid alias",
+        return problemResponse(HttpStatus.UNPROCESSABLE_CONTENT, "Invalid alias",
                 ex.getMessage(), request);
     }
 
     @ExceptionHandler(InvalidLinkUpdateException.class)
     ResponseEntity<ProblemDetail> invalidLinkUpdate(
             InvalidLinkUpdateException ex, HttpServletRequest request) {
-        return problemResponse(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid link update",
+        return problemResponse(HttpStatus.UNPROCESSABLE_CONTENT, "Invalid link update",
                 ex.getMessage(), request);
     }
 
     @ExceptionHandler(InvalidReportException.class)
     ResponseEntity<ProblemDetail> invalidReport(InvalidReportException ex,
                                                 HttpServletRequest request) {
-        return problemResponse(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid report",
+        return problemResponse(HttpStatus.UNPROCESSABLE_CONTENT, "Invalid report",
                 ex.getMessage(), request);
     }
 
     @ExceptionHandler(LinkNotVerifiableException.class)
     ResponseEntity<ProblemDetail> linkNotVerifiable(
             LinkNotVerifiableException ex, HttpServletRequest request) {
-        return problemResponse(HttpStatus.UNPROCESSABLE_ENTITY, "Link not verifiable",
+        return problemResponse(HttpStatus.UNPROCESSABLE_CONTENT, "Link not verifiable",
                 ex.getMessage(), request);
     }
 

@@ -1,7 +1,5 @@
 package com.url.shortly.links.service.impl;
 
-import com.url.shortly.links.service.LinkPasswordService;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -25,15 +23,15 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import com.url.shortly.links.entity.Link;
-import com.url.shortly.shared.domain.LinkStatus;
 import com.url.shortly.links.repository.LinkRepository;
-import com.url.shortly.shared.config.AppProperties;
+import com.url.shortly.links.service.LinkPasswordService;
 import com.url.shortly.links.support.LinkPasswordRateLimitGuard;
+import com.url.shortly.shared.config.AppProperties;
+import com.url.shortly.shared.domain.LinkStatus;
 import com.url.shortly.shared.error.exceptions.IncorrectLinkPasswordException;
-import com.url.shortly.shared.error.exceptions.LinkNotProtectedException;
 import com.url.shortly.shared.error.exceptions.LinkNotFoundException;
+import com.url.shortly.shared.error.exceptions.LinkNotProtectedException;
 import com.url.shortly.shared.error.exceptions.LinkNotVerifiableException;
-import com.url.shortly.links.service.impl.LinkPasswordServiceImpl;
 
 /** FR-13: password verification and link-scoped access tokens. */
 @ExtendWith(MockitoExtension.class)

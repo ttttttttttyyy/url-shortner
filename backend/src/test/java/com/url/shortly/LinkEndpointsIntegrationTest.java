@@ -147,7 +147,7 @@ class LinkEndpointsIntegrationTest {
         mockMvc.perform(post("/api/v1/links")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"url\":\"javascript:alert(1)\"}"))
-                .andExpect(status().isUnprocessableEntity());
+                .andExpect(status().isUnprocessableContent());
 
         // Validation must happen before saveAndFlush, not after.
         assertThat(linkRepository.count()).isEqualTo(rowsBefore);
@@ -161,7 +161,7 @@ class LinkEndpointsIntegrationTest {
         mockMvc.perform(post("/api/v1/links")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"url\":\"file:///etc/passwd\"}"))
-                .andExpect(status().isUnprocessableEntity());
+                .andExpect(status().isUnprocessableContent());
 
         assertThat(linkRepository.count()).isEqualTo(rowsBefore);
     }
@@ -176,7 +176,7 @@ class LinkEndpointsIntegrationTest {
                         .content("""
                                 {"url":"https://example.com/x","expiresAt":"2020-01-01T00:00:00Z"}
                                 """))
-                .andExpect(status().isUnprocessableEntity());
+                .andExpect(status().isUnprocessableContent());
 
         assertThat(linkRepository.count()).isEqualTo(rowsBefore);
     }

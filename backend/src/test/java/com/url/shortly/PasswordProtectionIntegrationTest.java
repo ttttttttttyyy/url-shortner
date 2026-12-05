@@ -67,7 +67,6 @@ class PasswordProtectionIntegrationTest {
                 .andExpect(jsonPath("$.passwordProtected").doesNotExist())
                 .andReturn();
         String body = created.getResponse().getContentAsString();
-        String code = JsonPath.read(body, "$.shortCode");
 
         org.assertj.core.api.Assertions.assertThat(body).doesNotContain("correct-horse");
 

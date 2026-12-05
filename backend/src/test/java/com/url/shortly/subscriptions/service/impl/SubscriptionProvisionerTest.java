@@ -21,12 +21,11 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.dao.DataIntegrityViolationException;
 
-import com.url.shortly.subscriptions.entity.Subscription;
-import com.url.shortly.subscriptions.repository.SubscriptionRepository;
-import com.url.shortly.shared.domain.PlanTier;
-import com.url.shortly.subscriptions.enums.SubscriptionStatus;
-import com.url.shortly.subscriptions.service.impl.SubscriptionProvisioner;
 import com.url.shortly.audit.service.AuditService;
+import com.url.shortly.shared.domain.PlanTier;
+import com.url.shortly.subscriptions.entity.Subscription;
+import com.url.shortly.subscriptions.enums.SubscriptionStatus;
+import com.url.shortly.subscriptions.repository.SubscriptionRepository;
 
 /** FR-15: DB-backed idempotency for PayPal subscription provisioning. */
 @ExtendWith(MockitoExtension.class)

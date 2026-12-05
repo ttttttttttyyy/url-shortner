@@ -1,7 +1,5 @@
 package com.url.shortly.subscriptions.service;
 
-import com.url.shortly.subscriptions.service.FeatureEntitlementService;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;

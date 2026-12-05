@@ -1,7 +1,5 @@
 package com.url.shortly.analytics.service.impl;
 
-import com.url.shortly.analytics.support.LinkAdvancedAnalytics;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -23,7 +21,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.url.shortly.analytics.entity.ClickEvent;
 import com.url.shortly.analytics.repository.ClickEventRepository;
-import com.url.shortly.analytics.service.impl.AdvancedAnalyticsServiceImpl;
+import com.url.shortly.analytics.support.LinkAdvancedAnalytics;
 
 /** FR-10: breakdown aggregation, ordering, missing dimensions and capping. */
 @ExtendWith(MockitoExtension.class)

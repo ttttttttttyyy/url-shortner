@@ -1,7 +1,5 @@
 package com.url.shortly.links.support;
 
-import com.url.shortly.links.support.ShortCodeGenerator;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.HashSet;

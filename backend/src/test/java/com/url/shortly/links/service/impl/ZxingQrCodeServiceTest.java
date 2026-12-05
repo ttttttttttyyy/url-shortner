@@ -17,7 +17,6 @@ import com.google.zxing.client.j2se.BufferedImageLuminanceSource;
 import com.google.zxing.common.HybridBinarizer;
 import com.google.zxing.qrcode.QRCodeReader;
 import com.url.shortly.shared.error.exceptions.QrCodeGenerationException;
-import com.url.shortly.links.service.impl.ZxingQrCodeService;
 
 /** FR-11: the rendered PNG really encodes the configured short URL. */
 class ZxingQrCodeServiceTest {

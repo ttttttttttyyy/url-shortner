@@ -115,7 +115,7 @@ class ReportSubmissionIntegrationTest {
         mockMvc.perform(post("/api/v1/links/" + code + "/reports")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reason\":\"not-a-reason\"}"))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.title").value("Invalid report"));
 
         String longDetails = "x".repeat(1001);

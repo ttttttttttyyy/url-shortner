@@ -1,8 +1,5 @@
 package com.url.shortly.links.controller;
 
-import com.url.shortly.links.controller.LinkController;
-import com.url.shortly.links.pages.LinkStatusPage;
-
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -21,20 +18,20 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.url.shortly.ads.service.AdInterstitialService;
 import com.url.shortly.ads.support.AdInterstitialPageRenderer;
-
-import com.url.shortly.shared.security.CallerResolver;
+import com.url.shortly.analytics.service.ClickAnalyticsService;
+import com.url.shortly.analytics.service.GeoResolver;
 import com.url.shortly.links.entity.Link;
+import com.url.shortly.links.pages.LinkStatusPage;
+import com.url.shortly.links.service.LinkPasswordService;
+import com.url.shortly.links.service.LinkService;
+import com.url.shortly.links.support.LinkResolution;
+import com.url.shortly.links.support.LinkResolution.Outcome;
 import com.url.shortly.shared.ratelimit.ClientIpResolver;
 import com.url.shortly.shared.ratelimit.RateLimitPolicyResolver;
 import com.url.shortly.shared.ratelimit.RateLimiter;
-import com.url.shortly.ads.service.AdInterstitialService;
-import com.url.shortly.analytics.service.ClickAnalyticsService;
-import com.url.shortly.analytics.service.GeoResolver;
-import com.url.shortly.links.service.LinkPasswordService;
-import com.url.shortly.links.support.LinkResolution;
-import com.url.shortly.links.support.LinkResolution.Outcome;
-import com.url.shortly.links.service.LinkService;
+import com.url.shortly.shared.security.CallerResolver;
 
 /**
  * SoW FR-03: controller-slice tests for the redirect/status-page decision.

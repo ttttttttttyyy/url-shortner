@@ -125,7 +125,7 @@ class LinkExpirationIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"url\":\"https://example.com/guest-expiry-too-long\","
                                 + "\"expiresAt\":\"" + guestBeyond + "\"}"))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("30 days")));
 
         String token = register("expiry-registered@example.com");

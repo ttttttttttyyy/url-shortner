@@ -6,6 +6,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -161,39 +162,42 @@ public class LinkServiceImpl implements LinkService{
 
     @Override
     public Link createLink(CreateLinkRequest request, CallerContext caller) {
+        // A missing caller is still a guest: one decision here, no null checks
+        // scattered through the entitlement and quota rules below.
+        CallerContext effective = caller == null ? CallerContext.guest() : caller;
+
         // FR-19: account quotas apply before any validation or persistence.
-        quotas.checkLinkCreation(caller == null ? null : caller.userId(),
-                caller == null ? null : caller.tier());
+        quotas.checkLinkCreation(effective.userId(), effective.tier());
 
         String passwordHash = null;
         if (request.password() != null) {
-            if (!entitlements.allows(caller.tier(), Feature.PASSWORD_PROTECTION)) {
+            if (!entitlements.allows(effective.tier(), Feature.PASSWORD_PROTECTION)) {
                 throw new PasswordNotAllowedException("Password-protected links require the paid plan");
             }
             passwordHash = hashPassword(request.password());
         }
 
         String destination = urlValidator.validateAndNormalize(request.url());
-        Instant expiresAt = validateExpiry(request.expiresAt(), caller.tier());
+        Instant expiresAt = validateExpiry(request.expiresAt(), effective.tier());
 
         String alias = request.alias();
         if (alias != null) {
             if (alias.isBlank()) {
                 throw new InvalidAliasException("Alias must not be blank");
             }
-            if (!entitlements.allows(caller.tier(), Feature.CUSTOM_ALIASES)) {
+            if (!entitlements.allows(effective.tier(), Feature.CUSTOM_ALIASES)) {
                 throw new AliasNotAllowedException("Custom aliases require the paid plan");
             }
             generator.validateCustomAlias(alias);
-            return insert(alias, destination, caller.userId(), true, expiresAt, passwordHash,
-                    !entitlements.allows(caller.tier(), Feature.AD_FREE_REDIRECTS));
+            return insert(alias, destination, effective.userId(), true, expiresAt, passwordHash,
+                    !entitlements.allows(effective.tier(), Feature.AD_FREE_REDIRECTS));
         }
 
         final String hashedPassword = passwordHash;
-        return generator.generateAndPersist(caller.tier(),
-                code -> insert(code, destination, caller.userId(), false, expiresAt, hashedPassword,
-                        !entitlements.allows(caller.tier(), Feature.AD_FREE_REDIRECTS)));
-        }
+        return generator.generateAndPersist(effective.tier(),
+                code -> insert(code, destination, effective.userId(), false, expiresAt, hashedPassword,
+                        !entitlements.allows(effective.tier(), Feature.AD_FREE_REDIRECTS)));
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -233,7 +237,7 @@ public class LinkServiceImpl implements LinkService{
                 throw new AliasNotAllowedException("Custom aliases require the paid plan");
             }
             generator.validateCustomAlias(alias);
-            if (!alias.equals(link.getShortCode())
+            if (!Objects.equals(alias, link.getShortCode())
                     && linkRepository.existsByShortCode(alias)) {
                 throw new ShortCodeConflictException("Short code already taken: " + alias);
             }

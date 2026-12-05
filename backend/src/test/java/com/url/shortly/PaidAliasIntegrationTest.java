@@ -96,7 +96,7 @@ class PaidAliasIntegrationTest {
                             .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"url\":\"https://example.com/x\",\"alias\":\"" + invalid + "\"}"))
-                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(status().isUnprocessableContent())
                     .andExpect(jsonPath("$.title").value("Invalid alias"));
         }
 

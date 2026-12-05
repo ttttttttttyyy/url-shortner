@@ -2,7 +2,6 @@ package com.url.shortly.subscriptions.service.impl;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
-import java.util.Locale;
 import java.util.Map;
 
 import org.springframework.http.HttpHeaders;
@@ -12,8 +11,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 import com.url.shortly.shared.config.AppProperties;
-import com.url.shortly.subscriptions.service.PayPalClient;
 import com.url.shortly.shared.error.exceptions.PayPalException;
+import com.url.shortly.subscriptions.service.PayPalClient;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -64,7 +63,7 @@ public class PayPalRestClient implements PayPalClient {
 
     @Override
     public Order createOrder(String amount, String currency, String userId) {
-        AppProperties.Billing billing = requireBilling();
+        requireBilling();
         String body = """
                 {
                   "intent": "CAPTURE",
@@ -86,8 +85,8 @@ public class PayPalRestClient implements PayPalClient {
         String orderId = text(response, "id");
         String approvalUrl = null;
         for (JsonNode link : response.path("links")) {
-            if ("approve".equals(link.path("rel").asText())) {
-                approvalUrl = link.path("href").asText();
+            if ("approve".equals(link.path("rel").asText(""))) {
+                approvalUrl = link.path("href").asText("");
             }
         }
         if (orderId == null || approvalUrl == null) {
@@ -210,10 +209,10 @@ public class PayPalRestClient implements PayPalClient {
 
     private static String text(JsonNode node, String field) {
         JsonNode value = node == null ? null : node.get(field);
-        if (value == null || value.isNull() || value.asText().isBlank()) {
+        if (value == null || value.isNull() || value.asText("").isBlank()) {
             return null;
         }
-        return value.asText();
+        return value.asText("");
     }
 
     /** Minimal JSON string escaping for values inserted into request bodies. */

@@ -1,7 +1,6 @@
 package com.url.shortly;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -26,10 +25,10 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import com.jayway.jsonpath.JsonPath;
-import com.url.shortly.identity.entity.AppUser;
-import com.url.shortly.links.entity.Link;
-import com.url.shortly.identity.repository.AppUserRepository;
 import com.url.shortly.audit.repository.AuditEventRepository;
+import com.url.shortly.identity.entity.AppUser;
+import com.url.shortly.identity.repository.AppUserRepository;
+import com.url.shortly.links.entity.Link;
 import com.url.shortly.links.repository.LinkRepository;
 import com.url.shortly.shared.domain.UserRole;
 import com.url.shortly.shared.domain.UserStatus;

@@ -1,9 +1,5 @@
 package com.url.shortly.links.controller;
 
-import com.url.shortly.links.controller.LinkApiController;
-
-import com.url.shortly.shared.domain.UsageSummary;
-
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -40,31 +36,32 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import com.url.shortly.shared.security.CallerContext;
-import com.url.shortly.shared.security.CallerResolver;
+import com.url.shortly.analytics.service.AdvancedAnalyticsService;
+import com.url.shortly.analytics.service.ClickAnalyticsService;
+import com.url.shortly.analytics.support.LinkAdvancedAnalytics;
+import com.url.shortly.analytics.support.LinkAnalytics;
 import com.url.shortly.links.dto.CreateLinkRequest;
 import com.url.shortly.links.entity.Link;
+import com.url.shortly.links.service.LinkPasswordService;
+import com.url.shortly.links.service.LinkService;
+import com.url.shortly.links.service.QrCodeService;
+import com.url.shortly.links.support.OwnedLinks;
+import com.url.shortly.links.support.ShortUrlBuilder;
 import com.url.shortly.shared.config.AppProperties;
 import com.url.shortly.shared.domain.PlanTier;
+import com.url.shortly.shared.domain.UsageSummary;
+import com.url.shortly.shared.error.exceptions.AliasNotAllowedException;
+import com.url.shortly.shared.error.exceptions.InvalidUrlException;
+import com.url.shortly.shared.error.exceptions.ShortCodeConflictException;
 import com.url.shortly.shared.ratelimit.ClientIpResolver;
 import com.url.shortly.shared.ratelimit.RateLimitDecision;
 import com.url.shortly.shared.ratelimit.RateLimitPolicy;
 import com.url.shortly.shared.ratelimit.RateLimitPolicyResolver;
 import com.url.shortly.shared.ratelimit.RateLimiter;
-import com.url.shortly.analytics.service.AdvancedAnalyticsService;
-import com.url.shortly.analytics.service.ClickAnalyticsService;
+import com.url.shortly.shared.security.CallerContext;
+import com.url.shortly.shared.security.CallerResolver;
 import com.url.shortly.subscriptions.service.FeatureEntitlementService;
 import com.url.shortly.subscriptions.service.FeatureEntitlementService.Feature;
-import com.url.shortly.analytics.support.LinkAdvancedAnalytics;
-import com.url.shortly.links.service.LinkPasswordService;
-import com.url.shortly.links.service.QrCodeService;
-import com.url.shortly.analytics.support.LinkAnalytics;
-import com.url.shortly.links.service.LinkService;
-import com.url.shortly.links.support.OwnedLinks;
-import com.url.shortly.links.support.ShortUrlBuilder;
-import com.url.shortly.shared.error.exceptions.AliasNotAllowedException;
-import com.url.shortly.shared.error.exceptions.InvalidUrlException;
-import com.url.shortly.shared.error.exceptions.ShortCodeConflictException;
 
 /**
  * Routing contract for the link management API (SoW section 7.2).
@@ -257,7 +254,7 @@ class LinkApiControllerTest {
                         .content("""
                                 {"url":"javascript:alert(1)"}
                                 """))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.title").value("Invalid destination URL"));
     }
 

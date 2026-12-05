@@ -1,8 +1,5 @@
 package com.url.shortly.analytics.service.impl;
 
-import com.url.shortly.analytics.support.ClickMetadata;
-import com.url.shortly.analytics.support.LinkAnalytics;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -25,8 +22,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.url.shortly.analytics.entity.ClickEvent;
 import com.url.shortly.analytics.repository.ClickEventRepository;
+import com.url.shortly.analytics.support.ClickMetadata;
+import com.url.shortly.analytics.support.LinkAnalytics;
 import com.url.shortly.shared.config.AppProperties;
-import com.url.shortly.analytics.service.impl.ClickAnalyticsServiceImpl;
 
 /** FR-09: unique-visit deduplication and daily trend aggregation. */
 @ExtendWith(MockitoExtension.class)

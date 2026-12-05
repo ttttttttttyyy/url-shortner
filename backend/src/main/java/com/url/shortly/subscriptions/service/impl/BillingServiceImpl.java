@@ -1,7 +1,6 @@
 package com.url.shortly.subscriptions.service.impl;
 
 import java.time.Clock;
-import java.time.Instant;
 import java.util.Map;
 
 import org.slf4j.Logger;
@@ -10,9 +9,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.url.shortly.shared.config.AppProperties;
+import com.url.shortly.shared.error.exceptions.PayPalException;
 import com.url.shortly.subscriptions.service.BillingService;
 import com.url.shortly.subscriptions.service.PayPalClient;
-import com.url.shortly.shared.error.exceptions.PayPalException;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -128,9 +127,9 @@ public class BillingServiceImpl implements BillingService {
 
     private static String text(JsonNode node, String field) {
         JsonNode value = node == null ? null : node.get(field);
-        if (value == null || value.isNull() || value.asText().isBlank()) {
+        if (value == null || value.isNull() || value.asText("").isBlank()) {
             return null;
         }
-        return value.asText();
+        return value.asText("");
     }
 }

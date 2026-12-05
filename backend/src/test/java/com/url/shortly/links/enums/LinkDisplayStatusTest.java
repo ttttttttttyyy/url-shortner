@@ -1,7 +1,5 @@
 package com.url.shortly.links.enums;
 
-import com.url.shortly.links.enums.LinkDisplayStatus;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;

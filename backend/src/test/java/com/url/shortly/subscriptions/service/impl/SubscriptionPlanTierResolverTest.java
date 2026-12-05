@@ -16,11 +16,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import com.url.shortly.subscriptions.entity.Subscription;
-import com.url.shortly.subscriptions.repository.SubscriptionRepository;
 import com.url.shortly.shared.domain.PlanTier;
+import com.url.shortly.subscriptions.entity.Subscription;
 import com.url.shortly.subscriptions.enums.SubscriptionStatus;
-import com.url.shortly.subscriptions.service.impl.SubscriptionPlanTierResolver;
+import com.url.shortly.subscriptions.repository.SubscriptionRepository;
 
 /** FR-15: active subscription resolution and FREE fallback. */
 @ExtendWith(MockitoExtension.class)

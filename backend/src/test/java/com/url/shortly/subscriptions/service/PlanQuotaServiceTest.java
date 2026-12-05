@@ -1,8 +1,5 @@
 package com.url.shortly.subscriptions.service;
 
-import com.url.shortly.subscriptions.service.OwnedLinkCountPort;
-import com.url.shortly.subscriptions.service.PlanQuotaService;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;

@@ -1,7 +1,5 @@
 package com.url.shortly.ads.service.impl;
 
-import com.url.shortly.ads.support.AdTarget;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.charset.StandardCharsets;
@@ -16,8 +14,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.url.shortly.ads.support.AdTarget;
 import com.url.shortly.shared.config.AppProperties;
-import com.url.shortly.ads.service.impl.AdInterstitialServiceImpl;
 
 /** FR-14: ad eligibility and continue-token binding. */
 class AdInterstitialServiceImplTest {

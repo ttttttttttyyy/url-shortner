@@ -1,8 +1,5 @@
 package com.url.shortly.subscriptions.service.impl;
 
-import com.url.shortly.subscriptions.service.BillingService;
-import com.url.shortly.subscriptions.service.PayPalClient;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyMap;
@@ -28,8 +25,8 @@ import org.mockito.quality.Strictness;
 
 import com.url.shortly.shared.config.AppProperties;
 import com.url.shortly.shared.error.exceptions.PayPalException;
-import com.url.shortly.subscriptions.service.impl.BillingServiceImpl;
-import com.url.shortly.subscriptions.service.impl.SubscriptionProvisioner;
+import com.url.shortly.subscriptions.service.BillingService;
+import com.url.shortly.subscriptions.service.PayPalClient;
 
 import tools.jackson.databind.ObjectMapper;
 
