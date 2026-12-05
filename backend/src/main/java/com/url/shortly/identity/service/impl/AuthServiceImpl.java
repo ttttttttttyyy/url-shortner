@@ -27,7 +27,7 @@ import com.url.shortly.audit.enums.AuditAction;
 import com.url.shortly.shared.domain.PlanTier;
 import com.url.shortly.shared.domain.UserRole;
 import com.url.shortly.shared.domain.UserStatus;
-import com.url.shortly.shared.ratelimit.AuthRateLimitGuard;
+import com.url.shortly.identity.support.AuthRateLimitGuard;
 import com.url.shortly.identity.support.ClientMetadata;
 import com.url.shortly.identity.support.EmailNormalizer;
 import com.url.shortly.identity.support.JwtService;

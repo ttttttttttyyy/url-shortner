@@ -27,7 +27,7 @@ import org.springframework.test.web.servlet.MvcResult;
 
 import com.jayway.jsonpath.JsonPath;
 import com.url.shortly.links.entity.Link;
-import com.url.shortly.links.entity.LinkStatus;
+import com.url.shortly.shared.domain.LinkStatus;
 import com.url.shortly.links.repository.LinkRepository;
 import com.url.shortly.shared.domain.PlanTier;
 import com.url.shortly.subscriptions.service.PlanTierResolver;

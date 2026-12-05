@@ -29,7 +29,7 @@ import com.url.shortly.moderation.entity.LinkReport;
 import com.url.shortly.identity.repository.AppUserRepository;
 import com.url.shortly.links.repository.LinkRepository;
 import com.url.shortly.moderation.repository.LinkReportRepository;
-import com.url.shortly.moderation.enums.ReportStatus;
+import com.url.shortly.shared.domain.ReportStatus;
 import com.url.shortly.shared.domain.UserRole;
 import com.url.shortly.shared.domain.UserStatus;
 

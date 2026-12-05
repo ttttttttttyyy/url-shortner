@@ -27,7 +27,7 @@ import jakarta.servlet.http.HttpServletResponse;
 @Component
 public class RateLimitInterceptor implements HandlerInterceptor {
 
-    static final String REJECTED_METRIC = "shortly.rate_limit.rejected";
+    public static final String REJECTED_METRIC = "shortly.rate_limit.rejected";
 
     private final CallerResolver callerResolver;
     private final ClientIpResolver clientIpResolver;

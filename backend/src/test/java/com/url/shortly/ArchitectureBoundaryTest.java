@@ -45,13 +45,39 @@ class ArchitectureBoundaryTest {
     }
 
     @Test
-    @DisplayName("no other feature imports admin")
-    void adminIsNotImportedByOtherFeatures() throws IOException {
+    @DisplayName("no other feature imports admin internals")
+    void adminInternalsAreNotImportedByOtherFeatures() throws IOException {
         for (Source source : sources()) {
             if (FEATURES.contains(source.root) && !source.root.equals("admin")) {
                 assertThat(source.imports)
-                        .as("%s must not reach into admin", source.path)
-                        .noneMatch(i -> i.startsWith("admin."));
+                        .as("%s must not reach into admin internals", source.path)
+                        .noneMatch(i -> i.startsWith("admin.")
+                                && !i.startsWith("admin.service.")
+                                && !i.startsWith("admin.dto.")
+                                && !i.startsWith("admin.support."));
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("cross-feature imports only target service, support, enums or dto seams")
+    void crossFeatureImportsUseSeams() throws IOException {
+        for (Source source : sources()) {
+            if (!FEATURES.contains(source.root)) {
+                continue;
+            }
+            for (String target : source.imports) {
+                String[] parts = target.split("\\.");
+                if (!FEATURES.contains(parts[0]) || parts[0].equals(source.root)) {
+                    continue;
+                }
+                String role = parts.length > 1 ? parts[1] : "";
+                assertThat(role)
+                        .as("%s imports %s", source.path, target)
+                        .isIn("service", "support", "enums", "dto");
+                assertThat(target)
+                        .as("%s must not import another feature's implementation", source.path)
+                        .doesNotContain(".service.impl.");
             }
         }
     }

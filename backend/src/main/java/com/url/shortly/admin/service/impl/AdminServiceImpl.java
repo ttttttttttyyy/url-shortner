@@ -3,46 +3,36 @@ package com.url.shortly.admin.service.impl;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.url.shortly.identity.entity.AppUser;
-import com.url.shortly.links.entity.Link;
-import com.url.shortly.moderation.entity.LinkReport;
-import com.url.shortly.links.entity.LinkStatus;
-import com.url.shortly.identity.repository.AppUserRepository;
-import com.url.shortly.analytics.repository.ClickEventRepository;
-import com.url.shortly.links.repository.LinkRepository;
-import com.url.shortly.moderation.repository.LinkReportRepository;
-import com.url.shortly.audit.enums.AuditAction;
-import com.url.shortly.moderation.enums.ReportStatus;
-import com.url.shortly.shared.domain.UserStatus;
+import com.url.shortly.admin.service.AdminClickPort;
+import com.url.shortly.admin.service.AdminLinkPort;
+import com.url.shortly.admin.service.AdminReportPort;
 import com.url.shortly.admin.service.AdminService;
+import com.url.shortly.admin.service.AdminUserPort;
+import com.url.shortly.audit.enums.AuditAction;
 import com.url.shortly.audit.service.AuditService;
+import com.url.shortly.shared.domain.LinkStatus;
+import com.url.shortly.shared.domain.ReportStatus;
+import com.url.shortly.shared.domain.UserStatus;
 import com.url.shortly.shared.error.exceptions.InvalidAdminActionException;
-import com.url.shortly.shared.error.exceptions.AdminResourceNotFoundException;
 
-/** FR-16: user, link, report administration and platform metrics. */
+/** FR-16: orchestration only; persistence stays behind consumer-owned ports. */
 @Service
 public class AdminServiceImpl implements AdminService {
 
-    private static final int MAX_PAGE_SIZE = 100;
-
-    private final AppUserRepository users;
-    private final LinkRepository links;
-    private final LinkReportRepository reports;
-    private final ClickEventRepository clicks;
+    private final AdminUserPort users;
+    private final AdminLinkPort links;
+    private final AdminReportPort reports;
+    private final AdminClickPort clicks;
     private final AuditService audit;
     private final Clock clock;
 
-    public AdminServiceImpl(AppUserRepository users, LinkRepository links,
-                           LinkReportRepository reports, ClickEventRepository clicks,
-                           AuditService audit, Clock clock) {
+    public AdminServiceImpl(AdminUserPort users, AdminLinkPort links,
+                            AdminReportPort reports, AdminClickPort clicks,
+                            AuditService audit, Clock clock) {
         this.users = users;
         this.links = links;
         this.reports = reports;
@@ -54,35 +44,28 @@ public class AdminServiceImpl implements AdminService {
     @Override
     @Transactional(readOnly = true)
     public AdminUserData listUsers(int page, int size) {
-        Page<AppUser> result = users.findAll(pageable(page, size, "createdAt"));
-        return new AdminUserData(result.getContent(), result.getTotalElements(), result.getTotalPages());
+        return users.list(page, size);
     }
 
     @Override
     @Transactional
     public AdminUserData setUserStatus(Long userId, UserStatus status, Long actorId) {
-        AppUser user = users.findById(userId)
-                .orElseThrow(() -> new AdminResourceNotFoundException("User"));
-        UserStatus previous = user.getStatus();
-        user.setStatus(status);
-        users.saveAndFlush(user);
+        UserStatus previous = users.setStatus(userId, status);
         audit.record(AuditAction.USER_STATUS_CHANGED, actorId, "USER", userId,
                 previous + " -> " + status);
-        return listUsers(0, 20);
+        return users.list(0, 20);
     }
 
     @Override
     @Transactional(readOnly = true)
     public AdminLinkData listLinks(int page, int size, LinkStatus status) {
-        Page<Link> result = status == null
-                ? links.findAll(pageable(page, size, "createdAt"))
-                : links.findByStatus(status, pageable(page, size, "createdAt"));
-        return new AdminLinkData(result.getContent(), result.getTotalElements(), result.getTotalPages());
+        return links.list(page, size, status);
     }
 
     /**
      * Moderation can BLOCK or restore an ACTIVE link; DELETED is a per-owner
-     * lifecycle state that admins should not fabricate.
+     * lifecycle state that admins should not fabricate. Soft-deleted links are
+     * rejected by the link adapter, which owns that persistence detail.
      */
     @Override
     @Transactional
@@ -90,30 +73,16 @@ public class AdminServiceImpl implements AdminService {
         if (status == LinkStatus.DELETED) {
             throw new InvalidAdminActionException("Admins cannot mark links deleted");
         }
-        Link link = links.findById(linkId)
-                .orElseThrow(() -> new AdminResourceNotFoundException("Link"));
-        // A soft-deleted link cannot be moderated back into the dashboard:
-        // FR-03 resolution would still treat deletedAt as authoritative, while
-        // the dashboard (which filters on status only) would show it as live.
-        if (link.getDeletedAt() != null) {
-            throw new InvalidAdminActionException("Soft-deleted links cannot be moderated");
-        }
-        LinkStatus previous = link.getStatus();
-        link.setStatus(status);
-        links.saveAndFlush(link);
+        LinkStatus previous = links.setStatus(linkId, status);
         audit.record(AuditAction.LINK_MODERATED, actorId, "LINK", linkId,
                 previous + " -> " + status);
-        return listLinks(0, 20, null);
+        return links.list(0, 20, null);
     }
 
     @Override
     @Transactional(readOnly = true)
     public AdminReportData listReports(int page, int size, ReportStatus status) {
-        Page<LinkReport> result = status == null
-                ? reports.findAll(pageable(page, size, "createdAt"))
-                : reports.findByStatus(status, pageable(page, size, "createdAt"));
-        return new AdminReportData(
-                result.getContent(), result.getTotalElements(), result.getTotalPages());
+        return reports.list(page, size, status);
     }
 
     @Override
@@ -122,14 +91,9 @@ public class AdminServiceImpl implements AdminService {
         if (status == ReportStatus.OPEN) {
             throw new InvalidAdminActionException("A report cannot be reopened by setting OPEN");
         }
-        LinkReport report = reports.findById(reportId)
-                .orElseThrow(() -> new AdminResourceNotFoundException("Report"));
-        report.setStatus(status);
-        report.setResolvedAt(clock.instant());
-        report.setResolvedBy(actorId);
-        reports.saveAndFlush(report);
+        reports.resolve(reportId, status, actorId, clock.instant());
         audit.record(AuditAction.REPORT_RESOLVED, actorId, "REPORT", reportId, status.name());
-        return listReports(0, 20, null);
+        return reports.list(0, 20, null);
     }
 
     @Override
@@ -145,15 +109,9 @@ public class AdminServiceImpl implements AdminService {
                 links.countByStatus(LinkStatus.DISABLED),
                 links.countByStatus(LinkStatus.BLOCKED),
                 links.countByStatus(LinkStatus.DELETED),
-                links.countByExpiresAtNotNullAndExpiresAtLessThanAndStatus(now, LinkStatus.ACTIVE),
+                links.countExpiredActive(now),
                 clicks.count(),
-                clicks.countByOccurredAtGreaterThan(now.minus(Duration.ofDays(30))),
-                reports.countByStatus(ReportStatus.OPEN));
-    }
-
-    private static PageRequest pageable(int page, int size, String property) {
-        int safePage = Math.max(0, page);
-        int safeSize = Math.min(MAX_PAGE_SIZE, Math.max(1, size));
-        return PageRequest.of(safePage, safeSize, Sort.by(Sort.Order.desc(property)));
+                clicks.countSince(now.minus(Duration.ofDays(30))),
+                reports.countOpen());
     }
 }

@@ -37,7 +37,7 @@ import com.url.shortly.links.dto.PasswordVerificationRequest;
 import com.url.shortly.links.dto.PasswordVerificationResponse;
 import com.url.shortly.links.dto.UpdateLinkRequest;
 import com.url.shortly.links.entity.Link;
-import com.url.shortly.links.entity.LinkStatus;
+import com.url.shortly.shared.domain.LinkStatus;
 import com.url.shortly.shared.config.AppProperties;
 import com.url.shortly.shared.ratelimit.RateLimitScope;
 import com.url.shortly.subscriptions.service.FeatureEntitlementService;
@@ -355,9 +355,5 @@ public class LinkApiController {
             throw new AccountUnavailableException();
         }
         return caller;
-    }
-
-    private ResponseEntity<Void> notImplemented() {
-        return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
     }
 }

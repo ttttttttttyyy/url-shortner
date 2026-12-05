@@ -11,7 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.url.shortly.links.entity.Link;
-import com.url.shortly.links.entity.LinkStatus;
+import com.url.shortly.shared.domain.LinkStatus;
 
 public interface LinkRepository extends JpaRepository<Link, Long> {
     Optional<Link> findByShortCode(String shortCode);

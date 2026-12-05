@@ -1,11 +1,12 @@
 package com.url.shortly.admin.service;
 
-import com.url.shortly.identity.entity.AppUser;
-import com.url.shortly.links.entity.Link;
-import com.url.shortly.moderation.entity.LinkReport;
+import java.util.List;
 
-import com.url.shortly.links.entity.LinkStatus;
-import com.url.shortly.moderation.enums.ReportStatus;
+import com.url.shortly.admin.dto.AdminLinkView;
+import com.url.shortly.admin.dto.AdminReportView;
+import com.url.shortly.admin.dto.AdminUserView;
+import com.url.shortly.shared.domain.LinkStatus;
+import com.url.shortly.shared.domain.ReportStatus;
 import com.url.shortly.shared.domain.UserStatus;
 
 /** FR-16: administrator operations. All callers must hold ROLE_ADMIN. */
@@ -25,16 +26,14 @@ public interface AdminService {
 
     PlatformMetrics metrics();
 
-    record AdminUserData(java.util.List<com.url.shortly.identity.entity.AppUser> users,
-                         long total, int pages) {
+    /** Admin-owned projections; provider features map their entities to these. */
+    record AdminUserData(List<AdminUserView> users, long total, int pages) {
     }
 
-    record AdminLinkData(java.util.List<com.url.shortly.links.entity.Link> links,
-                         long total, int pages) {
+    record AdminLinkData(List<AdminLinkView> links, long total, int pages) {
     }
 
-    record AdminReportData(java.util.List<com.url.shortly.moderation.entity.LinkReport> reports,
-                           long total, int pages) {
+    record AdminReportData(List<AdminReportView> reports, long total, int pages) {
     }
 
     record PlatformMetrics(

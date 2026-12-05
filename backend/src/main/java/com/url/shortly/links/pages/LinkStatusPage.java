@@ -1,4 +1,4 @@
-package com.url.shortly.links.controller;
+package com.url.shortly.links.pages;
 
 
 import org.springframework.http.CacheControl;

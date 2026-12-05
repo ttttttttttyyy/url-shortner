@@ -25,10 +25,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import com.url.shortly.links.entity.Link;
-import com.url.shortly.links.entity.LinkStatus;
+import com.url.shortly.shared.domain.LinkStatus;
 import com.url.shortly.links.repository.LinkRepository;
 import com.url.shortly.shared.config.AppProperties;
-import com.url.shortly.shared.ratelimit.LinkPasswordRateLimitGuard;
+import com.url.shortly.links.support.LinkPasswordRateLimitGuard;
 import com.url.shortly.shared.error.exceptions.IncorrectLinkPasswordException;
 import com.url.shortly.shared.error.exceptions.LinkNotProtectedException;
 import com.url.shortly.shared.error.exceptions.LinkNotFoundException;

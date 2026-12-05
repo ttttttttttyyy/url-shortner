@@ -2,6 +2,8 @@ package com.url.shortly.links.entity;
 
 import java.time.Instant;
 
+import com.url.shortly.shared.domain.LinkStatus;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

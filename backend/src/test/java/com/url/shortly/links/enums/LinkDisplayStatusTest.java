@@ -9,7 +9,7 @@ import java.time.Instant;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import com.url.shortly.links.entity.LinkStatus;
+import com.url.shortly.shared.domain.LinkStatus;
 
 /**
  * FR-06: the dashboard's derived status must agree with the summary's

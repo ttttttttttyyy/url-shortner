@@ -1,6 +1,6 @@
-package com.url.shortly.moderation.dto;
+package com.url.shortly.admin.dto;
 
-import com.url.shortly.moderation.enums.ReportStatus;
+import com.url.shortly.shared.domain.ReportStatus;
 
 import jakarta.validation.constraints.NotNull;
 

@@ -1,6 +1,6 @@
 package com.url.shortly.links.service.impl;
 
-import com.url.shortly.links.entity.LinkStatus;
+import com.url.shortly.shared.domain.LinkStatus;
 import com.url.shortly.links.repository.LinkRepository;
 
 import org.springframework.stereotype.Component;

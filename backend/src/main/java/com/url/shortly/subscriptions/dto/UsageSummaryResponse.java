@@ -2,8 +2,6 @@ package com.url.shortly.subscriptions.dto;
 
 import com.url.shortly.shared.domain.UsageSummary;
 
-import com.url.shortly.shared.domain.UsageSummary;
-
 /**
  * Account-wide counts for the dashboard. Deleted links are excluded.
  *

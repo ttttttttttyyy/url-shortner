@@ -7,7 +7,7 @@ import com.url.shortly.shared.security.CallerContext;
 import com.url.shortly.links.dto.CreateLinkRequest;
 import com.url.shortly.links.dto.UpdateLinkRequest;
 import com.url.shortly.links.entity.Link;
-import com.url.shortly.links.entity.LinkStatus;
+import com.url.shortly.shared.domain.LinkStatus;
 
 /**
  * Link creation, resolution and dashboard reads.

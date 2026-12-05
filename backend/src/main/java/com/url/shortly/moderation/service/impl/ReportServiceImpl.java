@@ -9,15 +9,15 @@ import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.url.shortly.links.entity.Link;
 import com.url.shortly.moderation.entity.LinkReport;
-import com.url.shortly.links.repository.LinkRepository;
 import com.url.shortly.moderation.repository.LinkReportRepository;
 import com.url.shortly.audit.enums.AuditAction;
-import com.url.shortly.moderation.enums.ReportStatus;
+import com.url.shortly.shared.domain.ReportStatus;
 import com.url.shortly.shared.ratelimit.ClientIpResolver;
 import com.url.shortly.audit.service.AuditService;
+import com.url.shortly.moderation.service.LinkLookupPort;
 import com.url.shortly.moderation.service.ReportService;
+import com.url.shortly.moderation.support.LinkRef;
 import com.url.shortly.shared.error.exceptions.InvalidReportException;
 import com.url.shortly.shared.error.exceptions.LinkNotFoundException;
 
@@ -31,13 +31,13 @@ public class ReportServiceImpl implements ReportService {
             "spam", "phishing", "malware", "abuse", "inappropriate", "other");
     private static final Duration DUPLICATE_WINDOW = Duration.ofHours(24);
 
-    private final LinkRepository links;
+    private final LinkLookupPort links;
     private final LinkReportRepository reports;
     private final ClientIpResolver clientIpResolver;
     private final AuditService audit;
     private final Clock clock;
 
-    public ReportServiceImpl(LinkRepository links,
+    public ReportServiceImpl(LinkLookupPort links,
                             LinkReportRepository reports,
                             ClientIpResolver clientIpResolver,
                             AuditService audit,
@@ -53,7 +53,7 @@ public class ReportServiceImpl implements ReportService {
     @Transactional
     public SubmissionResult submit(String shortCode, ReportSubmission submission,
                                    HttpServletRequest request) {
-        Link link = links.findByShortCode(shortCode).orElseThrow(LinkNotFoundException::new);
+        LinkRef link = links.findByShortCode(shortCode).orElseThrow(LinkNotFoundException::new);
 
         String reason = submission.reason() == null
                 ? null : submission.reason().trim().toLowerCase();
@@ -70,13 +70,13 @@ public class ReportServiceImpl implements ReportService {
         Instant cutoff = clock.instant().minus(DUPLICATE_WINDOW);
         // Indexed by (status, created_at) and (link_id); no full-table scan.
         if (reports.existsByLinkIdAndReporterHashAndCreatedAtAfter(
-                link.getId(), reporterHash, cutoff)) {
+                link.id(), reporterHash, cutoff)) {
             // Idempotent for the reporter: no new row, but a calm 200 response.
             return new SubmissionResult(null, "ALREADY_REPORTED");
         }
 
         LinkReport report = new LinkReport();
-        report.setLinkId(link.getId());
+        report.setLinkId(link.id());
         report.setReason(reason);
         report.setDetails(details);
         report.setReporterHash(reporterHash);

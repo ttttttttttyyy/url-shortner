@@ -1,6 +1,6 @@
-package com.url.shortly.moderation.dto;
+package com.url.shortly.admin.dto;
 
-import com.url.shortly.links.entity.LinkStatus;
+import com.url.shortly.shared.domain.LinkStatus;
 
 import jakarta.validation.constraints.NotNull;
 

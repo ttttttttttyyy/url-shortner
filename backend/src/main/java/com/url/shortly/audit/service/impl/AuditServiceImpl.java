@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.url.shortly.audit.dto.AuditEventView;
 import com.url.shortly.audit.entity.AuditEvent;
 import com.url.shortly.audit.repository.AuditEventRepository;
 import com.url.shortly.audit.enums.AuditAction;
@@ -49,23 +50,23 @@ public class AuditServiceImpl implements AuditService {
 
     @Override
     @Transactional(readOnly = true)
-    public Page<AuditEvent> search(AuditAction action, String targetType,
-                                   Long actorId, int page, int size) {
+    public Page<AuditEventView> search(AuditAction action, String targetType,
+                                       Long actorId, int page, int size) {
         PageRequest pageable = PageRequest.of(
                 Math.max(0, page),
                 Math.min(MAX_PAGE_SIZE, Math.max(1, size)),
                 Sort.by(Sort.Order.desc("occurredAt"), Sort.Order.desc("id")));
 
         if (action != null) {
-            return events.findByAction(action, pageable);
+            return events.findByAction(action, pageable).map(AuditEventView::from);
         }
         if (targetType != null && !targetType.isBlank()) {
-            return events.findByTargetType(targetType, pageable);
+            return events.findByTargetType(targetType, pageable).map(AuditEventView::from);
         }
         if (actorId != null) {
-            return events.findByActorId(actorId, pageable);
+            return events.findByActorId(actorId, pageable).map(AuditEventView::from);
         }
-        return events.findAll(pageable);
+        return events.findAll(pageable).map(AuditEventView::from);
     }
 
     private static String truncate(String details) {

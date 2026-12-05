@@ -1,6 +1,7 @@
 package com.url.shortly.links.controller;
 
 import com.url.shortly.links.entity.Link;
+import com.url.shortly.links.pages.LinkStatusPage;
 
 import java.net.URI;
 
@@ -15,7 +16,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.url.shortly.ads.controller.AdInterstitialPage;
+import com.url.shortly.ads.support.AdInterstitialPageRenderer;
 import com.url.shortly.ads.support.AdTarget;
 
 import com.url.shortly.shared.ratelimit.ClientIpResolver;
@@ -57,7 +58,7 @@ public class LinkController {
     private final GeoResolver geoResolver;
     private final LinkPasswordService linkPasswords;
     private final AdInterstitialService adInterstitial;
-    private final AdInterstitialPage adPage;
+    private final AdInterstitialPageRenderer adPage;
     private static final String ACCESS_PARAM = "access";
     private static final String ACCESS_COOKIE = "SHORTLY_LINK_ACCESS";
     private static final String CONTINUE_PARAM = "continue";
@@ -66,7 +67,7 @@ public class LinkController {
     LinkController(LinkService linkService, LinkStatusPage statusPage,
                    ClickAnalyticsService clickAnalytics, ClientIpResolver clientIpResolver,
                    GeoResolver geoResolver, LinkPasswordService linkPasswords,
-                   AdInterstitialService adInterstitial, AdInterstitialPage adPage) {
+                   AdInterstitialService adInterstitial, AdInterstitialPageRenderer adPage) {
         this.linkService = linkService;
         this.statusPage = statusPage;
         this.clickAnalytics = clickAnalytics;

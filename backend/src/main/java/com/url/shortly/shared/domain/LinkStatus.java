@@ -1,4 +1,4 @@
-package com.url.shortly.links.entity;
+package com.url.shortly.shared.domain;
 
 /**
  * Lifecycle state of a short link (SoW FR-03 / FR-16).

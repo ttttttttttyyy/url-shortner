@@ -1,7 +1,7 @@
 package com.url.shortly.links.controller;
 
 import com.url.shortly.links.controller.LinkController;
-import com.url.shortly.links.controller.LinkStatusPage;
+import com.url.shortly.links.pages.LinkStatusPage;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.BDDMockito.given;
@@ -21,7 +21,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import com.url.shortly.ads.controller.AdInterstitialPage;
+import com.url.shortly.ads.support.AdInterstitialPageRenderer;
 
 import com.url.shortly.shared.security.CallerResolver;
 import com.url.shortly.links.entity.Link;
@@ -73,7 +73,7 @@ class LinkControllerTest {
     private AdInterstitialService adInterstitial;
 
     @MockitoBean
-    private AdInterstitialPage adPage;
+    private AdInterstitialPageRenderer adPage;
 
     @MockitoBean
     private RateLimitPolicyResolver rateLimitPolicyResolver;

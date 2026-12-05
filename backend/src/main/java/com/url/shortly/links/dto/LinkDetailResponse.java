@@ -3,7 +3,7 @@ package com.url.shortly.links.dto;
 import java.time.Instant;
 
 import com.url.shortly.links.entity.Link;
-import com.url.shortly.links.entity.LinkStatus;
+import com.url.shortly.shared.domain.LinkStatus;
 import com.url.shortly.links.enums.LinkDisplayStatus;
 
 /**

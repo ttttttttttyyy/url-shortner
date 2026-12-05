@@ -12,19 +12,19 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.url.shortly.admin.dto.AdminLinkView;
 import com.url.shortly.admin.dto.AdminPageResponse;
-import com.url.shortly.audit.dto.AuditEventView;
 import com.url.shortly.admin.dto.AdminReportView;
 import com.url.shortly.admin.dto.AdminUserView;
-import com.url.shortly.shared.security.CallerResolver;
-import com.url.shortly.moderation.dto.ModerateLinkRequest;
+import com.url.shortly.admin.dto.ModerateLinkRequest;
 import com.url.shortly.admin.dto.PlatformMetricsResponse;
-import com.url.shortly.moderation.dto.ResolveReportRequest;
+import com.url.shortly.admin.dto.ResolveReportRequest;
 import com.url.shortly.admin.dto.SetUserStatusRequest;
-import com.url.shortly.links.entity.LinkStatus;
-import com.url.shortly.audit.enums.AuditAction;
-import com.url.shortly.moderation.enums.ReportStatus;
 import com.url.shortly.admin.service.AdminService;
+import com.url.shortly.audit.dto.AuditEventView;
+import com.url.shortly.audit.enums.AuditAction;
 import com.url.shortly.audit.service.AuditService;
+import com.url.shortly.shared.domain.LinkStatus;
+import com.url.shortly.shared.domain.ReportStatus;
+import com.url.shortly.shared.security.CallerResolver;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -61,7 +61,7 @@ public class AdminController {
             @RequestParam(name = "size", defaultValue = "20") int size) {
         AdminService.AdminUserData data = admin.listUsers(page, size);
         return page(AdminPageResponse.of(
-                data.users(), data.total(), data.pages(), page, size, AdminUserView::from));
+                data.users(), data.total(), data.pages(), page, size));
     }
 
     @Operation(summary = "Enable or disable an account")
@@ -70,8 +70,7 @@ public class AdminController {
             @PathVariable Long userId, @Valid @RequestBody SetUserStatusRequest request) {
         Long actorId = callerResolver.requireUser().id();
         AdminService.AdminUserData data = admin.setUserStatus(userId, request.status(), actorId);
-        return page(AdminPageResponse.of(
-                data.users(), data.total(), data.pages(), 0, 20, AdminUserView::from));
+        return page(AdminPageResponse.of(data.users(), data.total(), data.pages(), 0, 20));
     }
 
     @Operation(summary = "List all links")
@@ -82,7 +81,7 @@ public class AdminController {
             @RequestParam(name = "status", required = false) LinkStatus status) {
         AdminService.AdminLinkData data = admin.listLinks(page, size, status);
         return page(AdminPageResponse.of(
-                data.links(), data.total(), data.pages(), page, size, AdminLinkView::from));
+                data.links(), data.total(), data.pages(), page, size));
     }
 
     @Operation(summary = "Block or restore a link")
@@ -91,8 +90,7 @@ public class AdminController {
             @PathVariable Long linkId, @Valid @RequestBody ModerateLinkRequest request) {
         Long actorId = callerResolver.requireUser().id();
         AdminService.AdminLinkData data = admin.moderateLink(linkId, request.status(), actorId);
-        return page(AdminPageResponse.of(
-                data.links(), data.total(), data.pages(), 0, 20, AdminLinkView::from));
+        return page(AdminPageResponse.of(data.links(), data.total(), data.pages(), 0, 20));
     }
 
     @Operation(summary = "List abuse reports")
@@ -103,7 +101,7 @@ public class AdminController {
             @RequestParam(name = "status", required = false) ReportStatus status) {
         AdminService.AdminReportData data = admin.listReports(page, size, status);
         return page(AdminPageResponse.of(
-                data.reports(), data.total(), data.pages(), page, size, AdminReportView::from));
+                data.reports(), data.total(), data.pages(), page, size));
     }
 
     @Operation(summary = "Resolve or dismiss a report")
@@ -113,8 +111,7 @@ public class AdminController {
         Long actorId = callerResolver.requireUser().id();
         AdminService.AdminReportData data =
                 admin.resolveReport(reportId, request.status(), actorId);
-        return page(AdminPageResponse.of(
-                data.reports(), data.total(), data.pages(), 0, 20, AdminReportView::from));
+        return page(AdminPageResponse.of(data.reports(), data.total(), data.pages(), 0, 20));
     }
 
     @Operation(summary = "Platform statistics")
@@ -136,7 +133,7 @@ public class AdminController {
         var result = audit.search(action, targetType, actorId, page, size);
         return page(AdminPageResponse.of(
                 result.getContent(), result.getTotalElements(), result.getTotalPages(),
-                page, size, AuditEventView::from));
+                page, size));
     }
 
     private static <T> ResponseEntity<T> page(T body) {

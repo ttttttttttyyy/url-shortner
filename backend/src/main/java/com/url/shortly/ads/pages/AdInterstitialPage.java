@@ -1,6 +1,7 @@
-package com.url.shortly.ads.controller;
+package com.url.shortly.ads.pages;
 
 import com.url.shortly.ads.support.AdTarget;
+import com.url.shortly.ads.support.AdInterstitialPageRenderer;
 
 import java.time.Duration;
 
@@ -21,7 +22,7 @@ import com.url.shortly.shared.config.AppProperties;
  * page cannot disclose where the visitor is headed.
  */
 @Component
-public class AdInterstitialPage {
+public class AdInterstitialPage implements AdInterstitialPageRenderer {
 
     private static final String CONTINUE_COOKIE = "SHORTLY_AD_CONTINUE";
 
@@ -31,6 +32,7 @@ public class AdInterstitialPage {
         this.properties = properties;
     }
 
+    @Override
     public ResponseEntity<String> render(AdTarget target, String continueToken) {
         AppProperties.Ads.Interstitial config = properties.ads().interstitial();
         String code = escape(target.shortCode());

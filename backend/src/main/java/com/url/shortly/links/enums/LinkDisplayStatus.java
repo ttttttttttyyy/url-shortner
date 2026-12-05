@@ -3,7 +3,7 @@ package com.url.shortly.links.enums;
 
 import java.time.Instant;
 
-import com.url.shortly.links.entity.LinkStatus;
+import com.url.shortly.shared.domain.LinkStatus;
 
 /**
  * The status a link owner sees in the dashboard.

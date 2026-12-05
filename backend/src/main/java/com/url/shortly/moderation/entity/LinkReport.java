@@ -2,7 +2,7 @@ package com.url.shortly.moderation.entity;
 
 import java.time.Instant;
 
-import com.url.shortly.moderation.enums.ReportStatus;
+import com.url.shortly.shared.domain.ReportStatus;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
