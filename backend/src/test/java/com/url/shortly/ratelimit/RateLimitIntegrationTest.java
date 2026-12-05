@@ -23,7 +23,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import com.jayway.jsonpath.JsonPath;
-import com.url.shortly.links.LinkRepository;
+import com.url.shortly.links.repository.LinkRepository;
 
 /**
  * FR-04: guest creation burst limits over the full stack.

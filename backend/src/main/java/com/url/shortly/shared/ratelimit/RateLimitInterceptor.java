@@ -10,7 +10,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
 
 import com.url.shortly.shared.security.CallerContext;
 import com.url.shortly.shared.security.CallerResolver;
-import com.url.shortly.shared.error.RateLimitExceededException;
+import com.url.shortly.shared.error.exceptions.RateLimitExceededException;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.http.HttpServletRequest;

@@ -18,9 +18,26 @@ com/url/shortly
 └── audit/           audit events and writes
 ```
 
-Each feature folder is flat: controller, service, implementation, entities,
-repositories, value records, DTOs and enums sit side by side. Add sub-folders
-only once a feature exceeds roughly 30 files; that does not change boundaries.
+Inside each feature, files are grouped by **job** using the same vocabulary
+everywhere (only the folders a feature needs are present):
+
+```
+identity/
+├── controller/     HTTP entry points (controllers, pages)
+├── service/        service interfaces
+├── service/impl/   implementations, adapters, external clients
+├── entity/         JPA entities
+├── repository/     Spring Data repositories
+├── dto/            API request/response records
+├── enums/          enums
+└── support/        stateless helpers and internal value records
+```
+
+For example, `links/` contains `controller/LinkApiController`,
+`service/LinkService`, `service/impl/LinkServiceImpl`, `entity/Link`,
+`repository/LinkRepository`, `dto/CreateLinkRequest`, `enums/LinkDisplayStatus`
+and `support/ShortCodeGenerator`. A test sits in the exact subpackage of its
+subject, so package-private test seams keep working.
 
 ## Dependency graph
 

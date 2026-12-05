@@ -24,8 +24,8 @@ import org.springframework.test.web.servlet.MvcResult;
 
 import com.jayway.jsonpath.JsonPath;
 import com.url.shortly.shared.domain.PlanTier;
-import com.url.shortly.analytics.GeoResolver;
-import com.url.shortly.subscriptions.PlanTierResolver;
+import com.url.shortly.analytics.service.GeoResolver;
+import com.url.shortly.subscriptions.service.PlanTierResolver;
 
 import jakarta.servlet.http.HttpServletRequest;
 

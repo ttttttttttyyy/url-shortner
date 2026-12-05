@@ -1,5 +1,6 @@
 package com.url.shortly.shared.config;
 
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;

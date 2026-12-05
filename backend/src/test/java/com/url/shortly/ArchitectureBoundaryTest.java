@@ -81,13 +81,13 @@ class ArchitectureBoundaryTest {
     @DisplayName("declared packages match their feature folder")
     void packagesMatchFolders() throws IOException {
         for (Source source : sources()) {
-            if (source.root.equals("root")) {
-                assertThat(source.declaredPackage).isEqualTo("com.url.shortly");
-            } else {
-                assertThat(source.declaredPackage)
-                        .as("%s declares the wrong package", source.path)
-                        .startsWith("com.url.shortly." + source.root);
-            }
+            Path parent = ROOT.relativize(source.path).getParent();
+            String expected = parent == null || parent.toString().isEmpty()
+                    ? "com.url.shortly"
+                    : "com.url.shortly." + parent.toString().replace('\\', '/').replace('/', '.');
+            assertThat(source.declaredPackage)
+                    .as("%s declares the wrong package", source.path)
+                    .isEqualTo(expected);
         }
     }
 

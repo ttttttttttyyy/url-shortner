@@ -26,14 +26,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import com.jayway.jsonpath.JsonPath;
-import com.url.shortly.identity.AppUser;
-import com.url.shortly.links.Link;
-import com.url.shortly.identity.AppUserRepository;
-import com.url.shortly.audit.AuditEventRepository;
-import com.url.shortly.links.LinkRepository;
+import com.url.shortly.identity.entity.AppUser;
+import com.url.shortly.links.entity.Link;
+import com.url.shortly.identity.repository.AppUserRepository;
+import com.url.shortly.audit.repository.AuditEventRepository;
+import com.url.shortly.links.repository.LinkRepository;
 import com.url.shortly.shared.domain.UserRole;
 import com.url.shortly.shared.domain.UserStatus;
-import com.url.shortly.subscriptions.PayPalClient;
+import com.url.shortly.subscriptions.service.PayPalClient;
 
 /** FR-18: sensitive changes produce append-only actor/action/time records. */
 @SpringBootTest

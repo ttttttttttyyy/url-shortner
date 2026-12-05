@@ -1,5 +1,6 @@
 package com.url.shortly.shared.error;
 
+
 import java.net.URI;
 import java.util.UUID;
 
@@ -26,30 +27,30 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
-import com.url.shortly.shared.error.AccountUnavailableException;
-import com.url.shortly.shared.error.AdminResourceNotFoundException;
-import com.url.shortly.shared.error.AliasNotAllowedException;
-import com.url.shortly.shared.error.EmailAlreadyRegisteredException;
-import com.url.shortly.shared.error.IncorrectLinkPasswordException;
-import com.url.shortly.shared.error.InvalidAdminActionException;
-import com.url.shortly.shared.error.InvalidAliasException;
-import com.url.shortly.shared.error.InvalidCredentialsException;
-import com.url.shortly.shared.error.InvalidExpiryException;
-import com.url.shortly.shared.error.InvalidLinkPasswordException;
-import com.url.shortly.shared.error.InvalidLinkUpdateException;
-import com.url.shortly.shared.error.InvalidPasswordException;
-import com.url.shortly.shared.error.InvalidReportException;
-import com.url.shortly.shared.error.InvalidUrlException;
-import com.url.shortly.shared.error.LinkNotProtectedException;
-import com.url.shortly.shared.error.LinkNotFoundException;
-import com.url.shortly.shared.error.LinkNotVerifiableException;
-import com.url.shortly.shared.error.PlanQuotaExceededException;
-import com.url.shortly.shared.error.PayPalException;
-import com.url.shortly.shared.error.PasswordNotAllowedException;
-import com.url.shortly.shared.error.RateLimitExceededException;
-import com.url.shortly.shared.error.ShortCodeConflictException;
-import com.url.shortly.shared.error.ShortCodeGenerationException;
-import com.url.shortly.shared.error.StatusChangeNotAllowedException;
+import com.url.shortly.shared.error.exceptions.AccountUnavailableException;
+import com.url.shortly.shared.error.exceptions.AdminResourceNotFoundException;
+import com.url.shortly.shared.error.exceptions.AliasNotAllowedException;
+import com.url.shortly.shared.error.exceptions.EmailAlreadyRegisteredException;
+import com.url.shortly.shared.error.exceptions.IncorrectLinkPasswordException;
+import com.url.shortly.shared.error.exceptions.InvalidAdminActionException;
+import com.url.shortly.shared.error.exceptions.InvalidAliasException;
+import com.url.shortly.shared.error.exceptions.InvalidCredentialsException;
+import com.url.shortly.shared.error.exceptions.InvalidExpiryException;
+import com.url.shortly.shared.error.exceptions.InvalidLinkPasswordException;
+import com.url.shortly.shared.error.exceptions.InvalidLinkUpdateException;
+import com.url.shortly.shared.error.exceptions.InvalidPasswordException;
+import com.url.shortly.shared.error.exceptions.InvalidReportException;
+import com.url.shortly.shared.error.exceptions.InvalidUrlException;
+import com.url.shortly.shared.error.exceptions.LinkNotProtectedException;
+import com.url.shortly.shared.error.exceptions.LinkNotFoundException;
+import com.url.shortly.shared.error.exceptions.LinkNotVerifiableException;
+import com.url.shortly.shared.error.exceptions.PlanQuotaExceededException;
+import com.url.shortly.shared.error.exceptions.PayPalException;
+import com.url.shortly.shared.error.exceptions.PasswordNotAllowedException;
+import com.url.shortly.shared.error.exceptions.RateLimitExceededException;
+import com.url.shortly.shared.error.exceptions.ShortCodeConflictException;
+import com.url.shortly.shared.error.exceptions.ShortCodeGenerationException;
+import com.url.shortly.shared.error.exceptions.StatusChangeNotAllowedException;
 
 import jakarta.servlet.http.HttpServletRequest;
 

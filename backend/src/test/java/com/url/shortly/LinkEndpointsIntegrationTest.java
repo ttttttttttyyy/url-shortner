@@ -28,9 +28,9 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import com.url.shortly.shared.security.CallerContext;
 import com.url.shortly.shared.security.CallerResolver;
-import com.url.shortly.links.Link;
-import com.url.shortly.links.LinkStatus;
-import com.url.shortly.links.LinkRepository;
+import com.url.shortly.links.entity.Link;
+import com.url.shortly.links.entity.LinkStatus;
+import com.url.shortly.links.repository.LinkRepository;
 import com.url.shortly.shared.domain.PlanTier;
 
 /**

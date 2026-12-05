@@ -1,5 +1,6 @@
 package com.url.shortly.shared.config;
 
+
 import java.time.Duration;
 import java.util.List;
 

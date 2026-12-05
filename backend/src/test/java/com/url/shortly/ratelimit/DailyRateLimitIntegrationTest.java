@@ -18,7 +18,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
-import com.url.shortly.links.LinkRepository;
+import com.url.shortly.links.repository.LinkRepository;
 
 /**
  * FR-04: sustained-abuse cap.

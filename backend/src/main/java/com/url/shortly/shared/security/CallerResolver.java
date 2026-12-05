@@ -5,7 +5,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
 import com.url.shortly.shared.security.AuthenticatedUser;
-import com.url.shortly.shared.error.AccountUnavailableException;
+import com.url.shortly.shared.error.exceptions.AccountUnavailableException;
 
 /**
  * Resolves the caller for link creation and rate-limit policy selection.

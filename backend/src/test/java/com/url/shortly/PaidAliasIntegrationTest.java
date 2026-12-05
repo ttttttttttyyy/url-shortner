@@ -26,11 +26,11 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import com.jayway.jsonpath.JsonPath;
-import com.url.shortly.links.Link;
-import com.url.shortly.links.LinkStatus;
-import com.url.shortly.links.LinkRepository;
+import com.url.shortly.links.entity.Link;
+import com.url.shortly.links.entity.LinkStatus;
+import com.url.shortly.links.repository.LinkRepository;
 import com.url.shortly.shared.domain.PlanTier;
-import com.url.shortly.subscriptions.PlanTierResolver;
+import com.url.shortly.subscriptions.service.PlanTierResolver;
 
 /**
  * FR-08: paid accounts can claim, change and reuse custom aliases, subject to

@@ -5,7 +5,7 @@ import org.springframework.stereotype.Component;
 
 import com.url.shortly.shared.config.AppProperties;
 import com.url.shortly.shared.security.TokenHasher;
-import com.url.shortly.shared.error.RateLimitExceededException;
+import com.url.shortly.shared.error.exceptions.RateLimitExceededException;
 
 import io.micrometer.core.instrument.MeterRegistry;
 
