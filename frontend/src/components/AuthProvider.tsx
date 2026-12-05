@@ -21,7 +21,7 @@ export type AuthStatus = "loading" | "authenticated" | "anonymous";
 export type AuthMode = "signin" | "signup";
 
 /** Why the auth dialog was opened, so it can explain itself. */
-export type AuthIntent = "nav" | "alias" | "track" | "links";
+export type AuthIntent = "nav" | "alias" | "track" | "links" | "dashboard";
 
 interface AuthContextValue {
   status: AuthStatus;
@@ -29,6 +29,8 @@ interface AuthContextValue {
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (input: SignUpInput) => Promise<void>;
   signOut: () => Promise<void>;
+  /** Adopt a profile the backend just returned, after a successful save. */
+  updateUser: (profile: UserProfile) => void;
 
   authMode: AuthMode | null;
   authIntent: AuthIntent;
@@ -118,6 +120,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     drop();
   }, [drop]);
 
+  /* Only called with a profile the backend itself returned, so the chip and
+     the account panel pick up a change without a page reload. */
+  const updateUser = React.useCallback((profile: UserProfile) => {
+    setUser(profile);
+  }, []);
+
   /* -------------------------------- dialogs ---------------------------- */
 
   const openAuth = React.useCallback((mode: AuthMode, intent: AuthIntent = "nav") => {
@@ -136,6 +144,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signIn,
       signUp,
       signOut,
+      updateUser,
       authMode,
       authIntent,
       openAuth,
@@ -150,6 +159,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signIn,
       signUp,
       signOut,
+      updateUser,
       authMode,
       authIntent,
       openAuth,

@@ -109,6 +109,16 @@
     background-size: 200% 100%;
     animation: sheen 6s linear infinite;
   }
+
+  /* Dashboard bars grow up from the baseline the first time a range is
+     drawn. `transform-box: fill-box` makes the origin the bar's own bottom
+     edge rather than the viewBox, so bars anchored on the baseline rise
+     instead of scaling around the chart centre. */
+  .chart-bars rect {
+    transform-box: fill-box;
+    transform-origin: bottom;
+    animation: bar-grow 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
 }
 
 /* ---------------------------------------------------------------------------
@@ -155,6 +165,15 @@
   }
 }
 
+@keyframes bar-grow {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
 /* ---------------------------------------------------------------------------
    Reduced motion: collapse every CSS animation for users who ask for it.
    Framer Motion is handled separately via <MotionConfig reducedMotion="user">.
@@ -168,6 +187,9 @@
   *::before,
   *::after {
     animation-duration: 0.001ms !important;
+    /* Bars carry an inline stagger delay; without this they would sit at
+       their `from` frame (scaleY(0), i.e. invisible) for up to 420ms. */
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
   }

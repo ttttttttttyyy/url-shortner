@@ -31,6 +31,7 @@ const INTENT_COPY: Partial<Record<AuthIntent, string>> = {
   alias: "Sign in first — then you can put your own name in a short link.",
   track: "Sign in to track and manage your links.",
   links: "Sign in to see the links saved to your account.",
+  dashboard: "Sign in to open your dashboard and see how your links perform.",
 };
 
 /**

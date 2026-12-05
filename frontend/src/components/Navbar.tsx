@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Menu, X } from "lucide-react";
 
@@ -15,12 +16,16 @@ interface NavItem {
   href: string;
 }
 
+/** Marketing anchors — they point at sections of the home page. */
 const NAV_ITEMS: NavItem[] = [
   { label: "Home", href: "#home" },
   { label: "Features", href: "#features" },
   { label: "Analytics", href: "#analytics" },
   { label: "About", href: "#about" },
 ];
+
+/** The one route that exists outside the home page. */
+const DASHBOARD_ITEM: NavItem = { label: "Dashboard", href: "/dashboard" };
 
 /** Brand mark: a link glyph inside a glossy purple disc. */
 export function BrandMark({ className }: { className?: string }) {
@@ -66,6 +71,16 @@ export default function Navbar() {
   const reduceMotion = useReducedMotion();
   const { status, user, openAuth, signOut } = useAuth();
 
+  const pathname = usePathname();
+  const onHome = pathname === "/";
+
+  /* A `#section` link only resolves on the home page. Anywhere else it has
+     to route back to `/` first, or the click silently does nothing. */
+  const hrefFor = (href: string) =>
+    href.startsWith("#") && !onHome ? `/${href}` : href;
+
+  const items = [...NAV_ITEMS, DASHBOARD_ITEM];
+
   React.useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
     onScroll();
@@ -95,7 +110,7 @@ export default function Navbar() {
       >
         {/* Brand */}
         <Link
-          href="#home"
+          href={onHome ? "#home" : "/"}
           className="group flex items-center gap-2.5"
           aria-label="Shortly — home"
         >
@@ -107,10 +122,10 @@ export default function Navbar() {
 
         {/* Desktop links */}
         <ul className="hidden items-center gap-1 lg:flex">
-          {NAV_ITEMS.map((item) => (
+          {items.map((item) => (
             <li key={item.href}>
               <Link
-                href={item.href}
+                href={hrefFor(item.href)}
                 className="relative rounded-lg px-4 py-2 text-sm text-muted transition-colors duration-300 hover:text-paper"
               >
                 {item.label}
@@ -187,7 +202,7 @@ export default function Navbar() {
           >
             <div className="mx-auto w-full max-w-7xl px-5 py-6 sm:px-8">
               <ul className="flex flex-col gap-1">
-                {NAV_ITEMS.map((item, index) => (
+                {items.map((item, index) => (
                   <motion.li
                     key={item.href}
                     initial={reduceMotion ? false : { opacity: 0, x: -12 }}
@@ -195,7 +210,7 @@ export default function Navbar() {
                     transition={{ delay: 0.05 * index + 0.06, duration: 0.3 }}
                   >
                     <Link
-                      href={item.href}
+                      href={hrefFor(item.href)}
                       onClick={() => setOpen(false)}
                       className="block rounded-xl px-4 py-3 text-[15px] text-muted transition-colors hover:bg-white/[0.06] hover:text-paper"
                     >
