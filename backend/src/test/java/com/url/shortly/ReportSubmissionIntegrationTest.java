@@ -23,15 +23,15 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import com.jayway.jsonpath.JsonPath;
-import com.url.shortly.Entities.AppUser;
-import com.url.shortly.Entities.Link;
-import com.url.shortly.Entities.LinkReport;
-import com.url.shortly.Repository.AppUserRepository;
-import com.url.shortly.Repository.LinkRepository;
-import com.url.shortly.Repository.LinkReportRepository;
-import com.url.shortly.enums.ReportStatus;
-import com.url.shortly.enums.UserRole;
-import com.url.shortly.enums.UserStatus;
+import com.url.shortly.identity.entity.AppUser;
+import com.url.shortly.links.entity.Link;
+import com.url.shortly.moderation.entity.LinkReport;
+import com.url.shortly.identity.repository.AppUserRepository;
+import com.url.shortly.links.repository.LinkRepository;
+import com.url.shortly.moderation.repository.LinkReportRepository;
+import com.url.shortly.shared.domain.ReportStatus;
+import com.url.shortly.shared.domain.UserRole;
+import com.url.shortly.shared.domain.UserStatus;
 
 /** FR-17: public reporting, privacy and admin visibility. */
 @SpringBootTest
@@ -115,7 +115,7 @@ class ReportSubmissionIntegrationTest {
         mockMvc.perform(post("/api/v1/links/" + code + "/reports")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reason\":\"not-a-reason\"}"))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.title").value("Invalid report"));
 
         String longDetails = "x".repeat(1001);

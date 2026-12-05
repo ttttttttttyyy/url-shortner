@@ -23,9 +23,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import com.jayway.jsonpath.JsonPath;
-import com.url.shortly.Entities.Link;
-import com.url.shortly.Entities.LinkStatus;
-import com.url.shortly.Repository.LinkRepository;
+import com.url.shortly.links.entity.Link;
+import com.url.shortly.shared.domain.LinkStatus;
+import com.url.shortly.links.repository.LinkRepository;
 
 /**
  * FR-12: owners configure expiry within tier limits, and expired links stop
@@ -125,7 +125,7 @@ class LinkExpirationIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"url\":\"https://example.com/guest-expiry-too-long\","
                                 + "\"expiresAt\":\"" + guestBeyond + "\"}"))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("30 days")));
 
         String token = register("expiry-registered@example.com");

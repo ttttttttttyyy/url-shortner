@@ -1,5 +1,6 @@
 package com.url.shortly;
 
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
@@ -22,15 +23,14 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import com.jayway.jsonpath.JsonPath;
-import com.url.shortly.Entities.AppUser;
-import com.url.shortly.Repository.AppUserRepository;
-import com.url.shortly.enums.UserRole;
-import com.url.shortly.enums.UserStatus;
-import com.url.shortly.service.LinkService;
-import com.url.shortly.service.exeptions.LinkNotFoundException;
+import com.url.shortly.identity.entity.AppUser;
+import com.url.shortly.identity.repository.AppUserRepository;
+import com.url.shortly.shared.domain.UserRole;
+import com.url.shortly.shared.domain.UserStatus;
+import com.url.shortly.links.service.LinkService;
+import com.url.shortly.shared.error.exceptions.LinkNotFoundException;
 
 /**
  * FR-20: every failure follows the same RFC 9457 shape, with category-specific

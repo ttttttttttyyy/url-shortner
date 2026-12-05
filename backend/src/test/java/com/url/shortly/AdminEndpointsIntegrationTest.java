@@ -25,18 +25,18 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import com.jayway.jsonpath.JsonPath;
-import com.url.shortly.Entities.AppUser;
-import com.url.shortly.Entities.ClickEvent;
-import com.url.shortly.Entities.Link;
-import com.url.shortly.Entities.LinkReport;
-import com.url.shortly.Entities.LinkStatus;
-import com.url.shortly.Repository.AppUserRepository;
-import com.url.shortly.Repository.ClickEventRepository;
-import com.url.shortly.Repository.LinkRepository;
-import com.url.shortly.Repository.LinkReportRepository;
-import com.url.shortly.enums.ReportStatus;
-import com.url.shortly.enums.UserRole;
-import com.url.shortly.enums.UserStatus;
+import com.url.shortly.identity.entity.AppUser;
+import com.url.shortly.analytics.entity.ClickEvent;
+import com.url.shortly.links.entity.Link;
+import com.url.shortly.moderation.entity.LinkReport;
+import com.url.shortly.shared.domain.LinkStatus;
+import com.url.shortly.identity.repository.AppUserRepository;
+import com.url.shortly.analytics.repository.ClickEventRepository;
+import com.url.shortly.links.repository.LinkRepository;
+import com.url.shortly.moderation.repository.LinkReportRepository;
+import com.url.shortly.shared.domain.ReportStatus;
+import com.url.shortly.shared.domain.UserRole;
+import com.url.shortly.shared.domain.UserStatus;
 
 /** FR-16: admin-only routes for users, links, reports and platform metrics. */
 @SpringBootTest

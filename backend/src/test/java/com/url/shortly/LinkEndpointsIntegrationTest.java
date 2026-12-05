@@ -26,12 +26,12 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import com.url.shortly.DTO.CallerContext;
-import com.url.shortly.DTO.CallerResolver;
-import com.url.shortly.Entities.Link;
-import com.url.shortly.Entities.LinkStatus;
-import com.url.shortly.Repository.LinkRepository;
-import com.url.shortly.enums.PlanTier;
+import com.url.shortly.shared.security.CallerContext;
+import com.url.shortly.shared.security.CallerResolver;
+import com.url.shortly.links.entity.Link;
+import com.url.shortly.shared.domain.LinkStatus;
+import com.url.shortly.links.repository.LinkRepository;
+import com.url.shortly.shared.domain.PlanTier;
 
 /**
  * Full-context smoke tests against the real application configuration
@@ -147,7 +147,7 @@ class LinkEndpointsIntegrationTest {
         mockMvc.perform(post("/api/v1/links")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"url\":\"javascript:alert(1)\"}"))
-                .andExpect(status().isUnprocessableEntity());
+                .andExpect(status().isUnprocessableContent());
 
         // Validation must happen before saveAndFlush, not after.
         assertThat(linkRepository.count()).isEqualTo(rowsBefore);
@@ -161,7 +161,7 @@ class LinkEndpointsIntegrationTest {
         mockMvc.perform(post("/api/v1/links")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"url\":\"file:///etc/passwd\"}"))
-                .andExpect(status().isUnprocessableEntity());
+                .andExpect(status().isUnprocessableContent());
 
         assertThat(linkRepository.count()).isEqualTo(rowsBefore);
     }
@@ -176,7 +176,7 @@ class LinkEndpointsIntegrationTest {
                         .content("""
                                 {"url":"https://example.com/x","expiresAt":"2020-01-01T00:00:00Z"}
                                 """))
-                .andExpect(status().isUnprocessableEntity());
+                .andExpect(status().isUnprocessableContent());
 
         assertThat(linkRepository.count()).isEqualTo(rowsBefore);
     }

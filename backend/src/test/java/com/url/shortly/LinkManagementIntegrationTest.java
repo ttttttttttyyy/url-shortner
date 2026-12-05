@@ -27,9 +27,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import com.jayway.jsonpath.JsonPath;
-import com.url.shortly.Entities.Link;
-import com.url.shortly.Entities.LinkStatus;
-import com.url.shortly.Repository.LinkRepository;
+import com.url.shortly.links.entity.Link;
+import com.url.shortly.shared.domain.LinkStatus;
+import com.url.shortly.links.repository.LinkRepository;
 
 /**
  * FR-07: per-link read, update and soft delete, all scoped to the owner in the
@@ -146,18 +146,18 @@ class LinkManagementIntegrationTest {
         mockMvc.perform(patch(url).header(HttpHeaders.AUTHORIZATION, bearer)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.title").value("Invalid link update"));
 
         mockMvc.perform(patch(url).header(HttpHeaders.AUTHORIZATION, bearer)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"url\":\"ftp://example.com/x\"}"))
-                .andExpect(status().isUnprocessableEntity());
+                .andExpect(status().isUnprocessableContent());
 
         mockMvc.perform(patch(url).header(HttpHeaders.AUTHORIZATION, bearer)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"expiresAt\":\"" + Instant.now().minusSeconds(60) + "\"}"))
-                .andExpect(status().isUnprocessableEntity());
+                .andExpect(status().isUnprocessableContent());
     }
 
     @Test
@@ -289,17 +289,17 @@ class LinkManagementIntegrationTest {
         mockMvc.perform(patch(url).header(HttpHeaders.AUTHORIZATION, bearer)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"url\":\"   \"}"))
-                .andExpect(status().isUnprocessableEntity());
+                .andExpect(status().isUnprocessableContent());
         mockMvc.perform(patch(url).header(HttpHeaders.AUTHORIZATION, bearer)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"alias\":\"\"}"))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.title").value("Invalid link update"));
         mockMvc.perform(patch(url).header(HttpHeaders.AUTHORIZATION, bearer)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"clearExpiry\":true,\"expiresAt\":\""
                                 + Instant.now().plus(Duration.ofDays(3)) + "\"}"))
-                .andExpect(status().isUnprocessableEntity());
+                .andExpect(status().isUnprocessableContent());
 
         mockMvc.perform(patch(url).header(HttpHeaders.AUTHORIZATION, bearer)
                         .contentType(MediaType.APPLICATION_JSON)

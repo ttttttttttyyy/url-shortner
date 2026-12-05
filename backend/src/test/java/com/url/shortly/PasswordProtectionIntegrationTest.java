@@ -25,8 +25,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import com.jayway.jsonpath.JsonPath;
-import com.url.shortly.enums.PlanTier;
-import com.url.shortly.service.PlanTierResolver;
+import com.url.shortly.shared.domain.PlanTier;
+import com.url.shortly.subscriptions.service.PlanTierResolver;
 
 /**
  * FR-13 end-to-end: paid owners protect links, visitors verify a password and
@@ -67,7 +67,6 @@ class PasswordProtectionIntegrationTest {
                 .andExpect(jsonPath("$.passwordProtected").doesNotExist())
                 .andReturn();
         String body = created.getResponse().getContentAsString();
-        String code = JsonPath.read(body, "$.shortCode");
 
         org.assertj.core.api.Assertions.assertThat(body).doesNotContain("correct-horse");
 

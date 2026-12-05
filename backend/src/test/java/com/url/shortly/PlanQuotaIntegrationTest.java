@@ -1,6 +1,5 @@
 package com.url.shortly;
 
-import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -23,8 +22,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import com.jayway.jsonpath.JsonPath;
-import com.url.shortly.enums.PlanTier;
-import com.url.shortly.service.PlanTierResolver;
+import com.url.shortly.shared.domain.PlanTier;
+import com.url.shortly.subscriptions.service.PlanTierResolver;
 
 /**
  * FR-19: plan quotas are enforced at creation and reported to the client.

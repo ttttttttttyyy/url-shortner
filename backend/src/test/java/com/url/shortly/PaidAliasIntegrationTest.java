@@ -26,11 +26,11 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import com.jayway.jsonpath.JsonPath;
-import com.url.shortly.Entities.Link;
-import com.url.shortly.Entities.LinkStatus;
-import com.url.shortly.Repository.LinkRepository;
-import com.url.shortly.enums.PlanTier;
-import com.url.shortly.service.PlanTierResolver;
+import com.url.shortly.links.entity.Link;
+import com.url.shortly.shared.domain.LinkStatus;
+import com.url.shortly.links.repository.LinkRepository;
+import com.url.shortly.shared.domain.PlanTier;
+import com.url.shortly.subscriptions.service.PlanTierResolver;
 
 /**
  * FR-08: paid accounts can claim, change and reuse custom aliases, subject to
@@ -96,7 +96,7 @@ class PaidAliasIntegrationTest {
                             .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"url\":\"https://example.com/x\",\"alias\":\"" + invalid + "\"}"))
-                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(status().isUnprocessableContent())
                     .andExpect(jsonPath("$.title").value("Invalid alias"));
         }
 

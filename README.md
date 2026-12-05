@@ -177,6 +177,11 @@ and the deferred email flows are documented in
 `docs/fr-19-plan-limits.md`, and the global error contract in
 `docs/fr-20-error-handling.md`.
 
+Backend package structure and dependency rules are described in
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). To skip formatting-only commits in
+`git blame`, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once
+after cloning; GitHub's blame view picks up the file automatically.
+
 ## Project Scope
 
 The project covers the development of a complete URL shortening platform, including:
