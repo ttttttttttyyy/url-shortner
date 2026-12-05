@@ -13,14 +13,14 @@ import com.url.shortly.shared.config.AppProperties;
 @ActiveProfiles("test")
 class ShortlyApplicationTests {
 
-	@Autowired
-	private AppProperties appProperties;
+    @Autowired
+    private AppProperties appProperties;
 
-	@Test
-	void contextLoads() {
-		assertThat(appProperties).isNotNull();
-		assertThat(appProperties.shortCode().guestMinLength()).isEqualTo(6);
-		assertThat(appProperties.security().jwt().secret()).isNotBlank();
-	}
+    @Test
+    void contextLoads() {
+        assertThat(appProperties).isNotNull();
+        assertThat(appProperties.shortCode().guestMinLength()).isEqualTo(6);
+        assertThat(appProperties.security().jwt().secret()).isNotBlank();
+    }
 
 }

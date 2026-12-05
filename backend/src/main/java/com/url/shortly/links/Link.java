@@ -24,7 +24,7 @@ import lombok.Setter;
         @Index(name = "idx_link_expires_at", columnList = "expires_at")
 })
 @Getter
-@Setter 
+@Setter
 @NoArgsConstructor
 public class Link {
 

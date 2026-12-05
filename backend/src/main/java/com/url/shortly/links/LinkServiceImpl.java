@@ -41,7 +41,7 @@ import com.url.shortly.shared.error.LinkNotFoundException;
 import com.url.shortly.shared.error.PasswordNotAllowedException;
 import com.url.shortly.shared.error.ShortCodeConflictException;
 import com.url.shortly.shared.error.StatusChangeNotAllowedException;
-@Service 
+@Service
 public class LinkServiceImpl implements LinkService{
 
     private static final int SUMMARY_WINDOW_DAYS = 30;
@@ -412,5 +412,5 @@ public class LinkServiceImpl implements LinkService{
             throw ex;
         }
     }
-    
+
 }
