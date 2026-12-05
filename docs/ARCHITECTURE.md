@@ -22,23 +22,36 @@ Each feature folder is flat: controller, service, implementation, entities,
 repositories, value records, DTOs and enums sit side by side. Add sub-folders
 only once a feature exceeds roughly 30 files; that does not change boundaries.
 
-## Dependency order
+## Dependency graph
 
-Dependencies point downward; `shared` points nowhere:
+The actual feature-to-feature imports, from source scanning (each feature also
+imports `shared`; that arrow is omitted here):
 
 ```
-shared
-  ↑
-identity → subscriptions → links → analytics → moderation → admin
-                              ↘ ads                    ↗
-audit is a leaf imported by identity, subscriptions, moderation and admin.
+identity       → audit, subscriptions
+subscriptions  → audit
+links          → ads, analytics, subscriptions
+moderation     → audit, links
+admin          → analytics, audit, identity, links, moderation
+ads, analytics, audit → (no feature imports)
 ```
 
-Concrete rules enforced by `ArchitectureBoundaryTest`:
+This is a DAG: `audit` is a leaf, `admin` is a top-level consumer that no other
+feature imports, and `links` is the hub through which moderation and admin
+reach link data. `subscriptions` is used by `identity` (plan-tier resolution)
+and `links` (entitlements and quotas); the reverse direction would be a cycle.
+
+`ArchitectureBoundaryTest` enforces these structural rules, not a fixed layer
+order:
 
 1. `shared` imports nothing from a feature package.
 2. No other feature imports `admin`.
 3. Feature dependencies form a directed acyclic graph.
+4. Declared packages match their folder.
+
+There is intentionally no rule forcing the arrows into a single chain: a new
+cross-feature edge is fine as long as it does not create a cycle or violate
+rules 1–2.
 
 Cross-feature calls that would create a cycle use a port in the consuming
 feature and an adapter in the providing feature:
