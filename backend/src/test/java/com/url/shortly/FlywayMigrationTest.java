@@ -20,8 +20,8 @@ import org.junit.jupiter.api.Test;
  *
  * <p>The application test profile uses {@code ddl-auto: create-drop} so it does
  * not exercise the migration files. This test closes that gap: it applies V1
- * through V6, then checks the schema, uniqueness constraints
- * and the foreign-key actions for users, sessions and clicks.
+ * through V11, then checks the schema, uniqueness constraints
+ * and the foreign-key actions for users, sessions, codes and clicks.
  */
 class FlywayMigrationTest {
 
@@ -29,7 +29,7 @@ class FlywayMigrationTest {
             "jdbc:h2:mem:shortly_migrations;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
 
     @Test
-    @DisplayName("V1 through V10 apply cleanly and enforce the identity constraints")
+    @DisplayName("V1 through V11 apply cleanly and enforce the identity constraints")
     void migrationsApplyCleanly() throws Exception {
         MigrateResult result = Flyway.configure()
                 .dataSource(URL, "sa", "")
@@ -37,12 +37,19 @@ class FlywayMigrationTest {
                 .load()
                 .migrate();
 
-        assertThat(result.migrationsExecuted).isEqualTo(10);
+        assertThat(result.migrationsExecuted).isEqualTo(11);
 
         try (Connection connection = DriverManager.getConnection(URL, "sa", "")) {
-            assertThat(appliedMigrations(connection)).isEqualTo(10);
+            assertThat(appliedMigrations(connection)).isEqualTo(11);
 
+            // V11: pending-email column and purpose-scoped code storage.
+            try (Statement statement = connection.createStatement();
+                 ResultSet rs = statement.executeQuery(
+                         "SELECT pending_email FROM app_user WHERE id = -1")) {
+                assertThat(rs.getMetaData().getColumnCount()).isEqualTo(1);
+            }
             long userId = insertUser(connection, "migration@example.com");
+            insertCode(connection, userId, "EMAIL_VERIFY", "migration@example.com");
 
             assertThatThrownBy(() -> insertUser(connection, "migration@example.com"))
                     .isInstanceOf(SQLException.class);
@@ -97,9 +104,15 @@ class FlywayMigrationTest {
                 assertThat(rs.getObject(1)).isNull();
             }
 
-            // ON DELETE CASCADE for refresh sessions.
+            // ON DELETE CASCADE for refresh sessions and verification codes.
             try (Statement statement = connection.createStatement();
                  ResultSet rs = statement.executeQuery("SELECT COUNT(*) FROM auth_session")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getInt(1)).isZero();
+            }
+            try (Statement statement = connection.createStatement();
+                 ResultSet rs = statement.executeQuery(
+                         "SELECT COUNT(*) FROM email_verification_token")) {
                 assertThat(rs.next()).isTrue();
                 assertThat(rs.getInt(1)).isZero();
             }
@@ -148,6 +161,22 @@ class FlywayMigrationTest {
                 assertThat(keys.next()).isTrue();
                 return keys.getLong(1);
             }
+        }
+    }
+
+    private static void insertCode(Connection connection, long userId, String purpose,
+                                   String email) throws SQLException {
+        try (PreparedStatement insert = connection.prepareStatement(
+                """
+                INSERT INTO email_verification_token
+                    (user_id, purpose, email, code_hash, expires_at, attempts, created_at)
+                VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, 0, CURRENT_TIMESTAMP)
+                """)) {
+            insert.setLong(1, userId);
+            insert.setString(2, purpose);
+            insert.setString(3, email);
+            insert.setString(4, "a".repeat(64));
+            insert.executeUpdate();
         }
     }
 

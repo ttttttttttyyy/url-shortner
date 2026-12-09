@@ -82,17 +82,14 @@ class AdminEndpointsIntegrationTest {
         AppUser admin = new AppUser();
         admin.setEmail("admin@example.com");
         admin.setPasswordHash(passwordEncoder.encode("correct-horse"));
+        admin.setEmailVerifiedAt(java.time.Instant.now());
         admin.setRole(UserRole.ADMIN);
         admin.setStatus(UserStatus.ACTIVE);
         users.saveAndFlush(admin);
 
         adminToken = login("admin@example.com");
-        MvcResult registered = mockMvc.perform(post("/api/v1/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"member@example.com\","
-                                + "\"password\":\"correct-horse\"}"))
-                .andExpect(status().isCreated())
-                .andReturn();
+        MvcResult registered = AuthTestFixtures.registerAndVerify(
+                mockMvc, "member@example.com");
         String body = registered.getResponse().getContentAsString();
         Number idClaim = JsonPath.read(body, "$.user.id");
         userId = idClaim.longValue();

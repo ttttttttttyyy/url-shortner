@@ -47,12 +47,8 @@ class PasswordRateLimitIntegrationTest {
     @DisplayName("A third password attempt is throttled with 429 and Retry-After")
     void passwordAttemptsAreLimited() throws Exception {
         given(tierResolver.tierFor(any())).willReturn(PlanTier.PAID);
-        MvcResult registered = mockMvc.perform(post("/api/v1/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"password-limit@example.com\","
-                                + "\"password\":\"correct-horse\"}"))
-                .andExpect(status().isCreated())
-                .andReturn();
+        MvcResult registered = AuthTestFixtures.registerAndVerify(
+                mockMvc, "password-limit@example.com");
         String token = JsonPath.read(
                 registered.getResponse().getContentAsString(), "$.accessToken");
 

@@ -125,6 +125,22 @@ springdoc:
 app:
   base-url: ${APP_BASE_URL:http://localhost:10004}
 
+  # Resend delivers the six-digit verification code through a published
+  # template. The key is injected from the environment only; without it the
+  # local no-op sender is used and codes are kept in memory for development.
+  # The template supplies from/subject; only `to` and `verfication_number`
+  # are sent by the application.
+  mail:
+    resend:
+      api-key: ${RESEND_API_KEY:}
+      # Published Resend template; its only variable is `verfication_number`.
+      template-id: ${RESEND_TEMPLATE_ID:63b6de78-0442-4aa1-826c-999d7e6aa5d0}
+    verification:
+      code-length: ${VERIFICATION_CODE_LENGTH:6}
+      code-ttl: ${VERIFICATION_CODE_TTL:5m}
+      max-attempts: ${VERIFICATION_CODE_MAX_ATTEMPTS:5}
+      resend-cooldown: ${VERIFICATION_RESEND_COOLDOWN:60s}
+
   short-code:
     # Minimum generated-code length per tier. Paid users can also claim
     # shorter codes as custom aliases (FR-08 / FR-15).

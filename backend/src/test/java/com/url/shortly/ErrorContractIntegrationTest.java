@@ -171,6 +171,7 @@ class ErrorContractIntegrationTest {
         AppUser user = new AppUser();
         user.setEmail(email);
         user.setPasswordHash(passwordEncoder.encode("correct-horse"));
+        user.setEmailVerifiedAt(java.time.Instant.now());
         user.setRole(UserRole.USER);
         user.setStatus(UserStatus.ACTIVE);
         users.saveAndFlush(user);
