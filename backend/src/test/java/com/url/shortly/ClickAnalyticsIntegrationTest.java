@@ -165,11 +165,7 @@ class ClickAnalyticsIntegrationTest {
     }
 
     private Registered register(String email) throws Exception {
-        MvcResult result = mockMvc.perform(post("/api/v1/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + email + "\",\"password\":\"correct-horse\"}"))
-                .andExpect(status().isCreated())
-                .andReturn();
+        MvcResult result = AuthTestFixtures.registerAndVerify(mockMvc, email);
         String body = result.getResponse().getContentAsString();
         Number id = JsonPath.read(body, "$.user.id");
         return new Registered(id.longValue(), JsonPath.read(body, "$.accessToken"));

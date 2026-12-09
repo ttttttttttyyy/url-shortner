@@ -13,5 +13,10 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
 
     boolean existsByEmail(String email);
 
+    Optional<AppUser> findByPendingEmail(String pendingEmail);
+
+    /** Guards against two accounts claiming the same pending address. */
+    boolean existsByPendingEmail(String pendingEmail);
+
     long countByStatus(com.url.shortly.shared.domain.UserStatus status);
 }

@@ -77,6 +77,7 @@ class AuditHistoryIntegrationTest {
         AppUser admin = new AppUser();
         admin.setEmail("auditor@example.com");
         admin.setPasswordHash(passwordEncoder.encode("correct-horse"));
+        admin.setEmailVerifiedAt(java.time.Instant.now());
         admin.setRole(UserRole.ADMIN);
         admin.setStatus(UserStatus.ACTIVE);
         adminId = users.saveAndFlush(admin).getId();
@@ -86,12 +87,8 @@ class AuditHistoryIntegrationTest {
     @Test
     @DisplayName("Registration, admin moderation and triage are audited with actors")
     void recordsAdminActions() throws Exception {
-        MvcResult registered = mockMvc.perform(post("/api/v1/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"audited@example.com\","
-                                + "\"password\":\"correct-horse\"}"))
-                .andExpect(status().isCreated())
-                .andReturn();
+        MvcResult registered = AuthTestFixtures.registerAndVerify(
+                mockMvc, "audited@example.com");
         Number idClaim = JsonPath.read(registered.getResponse().getContentAsString(), "$.user.id");
         userId = idClaim.longValue();
 
@@ -197,11 +194,7 @@ class AuditHistoryIntegrationTest {
     }
 
     private String register(String email) throws Exception {
-        MvcResult result = mockMvc.perform(post("/api/v1/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + email + "\",\"password\":\"correct-horse\"}"))
-                .andExpect(status().isCreated())
-                .andReturn();
+        MvcResult result = AuthTestFixtures.registerAndVerify(mockMvc, email);
         return JsonPath.read(result.getResponse().getContentAsString(), "$.accessToken");
     }
 

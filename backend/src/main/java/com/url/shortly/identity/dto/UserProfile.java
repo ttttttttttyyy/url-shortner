@@ -8,10 +8,13 @@ import com.url.shortly.shared.domain.UserRole;
 
 /**
  * Safe account projection. Never includes password material or session data.
+ *
+ * @param pendingEmail new address awaiting verification, or {@code null}
  */
 public record UserProfile(
         Long id,
         String email,
+        String pendingEmail,
         String displayName,
         UserRole role,
         PlanTier planTier,
@@ -22,6 +25,7 @@ public record UserProfile(
         return new UserProfile(
                 user.getId(),
                 user.getEmail(),
+                user.getPendingEmail(),
                 user.getDisplayName(),
                 user.getRole(),
                 tier,

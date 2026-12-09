@@ -23,6 +23,9 @@ class AppPropertiesTest {
     @Autowired
     private AppProperties appProperties;
 
+    @Autowired
+    private MailProperties mailProperties;
+
     @Test
     @DisplayName("Short-code settings match the configured defaults")
     void shortCodeDefaults() {
@@ -88,6 +91,27 @@ class AppPropertiesTest {
         assertThat(rateLimit.globalGuestLinkCreation()).isZero();
         assertThat(rateLimit.userLinkCreation()).isEqualTo(30);
         assertThat(rateLimit.paidLinkCreation()).isEqualTo(120);
+    }
+
+    @Test
+    @DisplayName("Resend template and verification-code policy are configured")
+    void mailDefaults() {
+        MailProperties mail = new MailProperties(
+                new MailProperties.Resend("", "63b6de78-0442-4aa1-826c-999d7e6aa5d0"),
+                new MailProperties.Verification(6, Duration.ofMinutes(5), 5,
+                        Duration.ofSeconds(60)));
+
+        assertThat(mail.resend().configured()).isFalse();
+        assertThat(mail.resend().templateId())
+                .isEqualTo("63b6de78-0442-4aa1-826c-999d7e6aa5d0");
+        assertThat(mail.verification().codeLength()).isEqualTo(6);
+        assertThat(mail.verification().codeTtl()).isEqualTo(Duration.ofMinutes(5));
+        assertThat(mail.verification().maxAttempts()).isEqualTo(5);
+        assertThat(mail.verification().resendCooldown()).isEqualTo(Duration.ofSeconds(60));
+        assertThat(mailProperties.verification().codeTtl()).isEqualTo(Duration.ofMinutes(5));
+        assertThat(mailProperties.verification().maxAttempts()).isEqualTo(5);
+        assertThat(mailProperties.resend().templateId())
+                .isEqualTo("63b6de78-0442-4aa1-826c-999d7e6aa5d0");
     }
 
     @Test

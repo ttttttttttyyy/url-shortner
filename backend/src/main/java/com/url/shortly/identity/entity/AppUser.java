@@ -62,6 +62,10 @@ public class AppUser {
     @Column(name = "email_verified_at")
     private Instant emailVerifiedAt;
 
+    /** New address awaiting code confirmation; the login identity stays in email. */
+    @Column(name = "pending_email", length = 320)
+    private String pendingEmail;
+
     @Column(name = "last_login_at")
     private Instant lastLoginAt;
 

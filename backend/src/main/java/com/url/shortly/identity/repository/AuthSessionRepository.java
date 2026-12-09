@@ -37,6 +37,21 @@ public interface AuthSessionRepository extends JpaRepository<AuthSession, Long> 
             """)
     int revokeFamily(@Param("familyId") String familyId, @Param("now") Instant now);
 
+    /**
+     * Revokes every active session for a user except the rotation family that
+     * owns the current refresh token. A null family revokes all sessions.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update AuthSession s
+               set s.revokedAt = :now, s.lastUsedAt = :now
+             where s.userId = :userId and s.revokedAt is null
+               and (:familyId is null or s.familyId <> :familyId)
+            """)
+    int revokeOtherSessions(@Param("userId") Long userId,
+                            @Param("familyId") String familyId,
+                            @Param("now") Instant now);
+
     /** Retention cleanup: expired sessions older than the cutoff are removed. */
     @Modifying
     @Query("delete from AuthSession s where s.expiresAt < :cutoff")

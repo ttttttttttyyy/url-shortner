@@ -31,15 +31,19 @@ import com.url.shortly.shared.error.exceptions.AccountUnavailableException;
 import com.url.shortly.shared.error.exceptions.AdminResourceNotFoundException;
 import com.url.shortly.shared.error.exceptions.AliasNotAllowedException;
 import com.url.shortly.shared.error.exceptions.EmailAlreadyRegisteredException;
+import com.url.shortly.shared.error.exceptions.EmailDeliveryException;
 import com.url.shortly.shared.error.exceptions.IncorrectLinkPasswordException;
 import com.url.shortly.shared.error.exceptions.InvalidAdminActionException;
 import com.url.shortly.shared.error.exceptions.InvalidAliasException;
+import com.url.shortly.shared.error.exceptions.IncorrectCurrentPasswordException;
 import com.url.shortly.shared.error.exceptions.InvalidCredentialsException;
 import com.url.shortly.shared.error.exceptions.InvalidExpiryException;
 import com.url.shortly.shared.error.exceptions.InvalidLinkPasswordException;
 import com.url.shortly.shared.error.exceptions.InvalidLinkUpdateException;
 import com.url.shortly.shared.error.exceptions.InvalidPasswordException;
+import com.url.shortly.shared.error.exceptions.InvalidProfileException;
 import com.url.shortly.shared.error.exceptions.InvalidReportException;
+import com.url.shortly.shared.error.exceptions.InvalidVerificationCodeException;
 import com.url.shortly.shared.error.exceptions.InvalidUrlException;
 import com.url.shortly.shared.error.exceptions.LinkNotProtectedException;
 import com.url.shortly.shared.error.exceptions.LinkNotFoundException;
@@ -130,6 +134,20 @@ public class ApiExceptionHandler {
                 ex.getMessage(), request);
     }
 
+    @ExceptionHandler(InvalidProfileException.class)
+    ResponseEntity<ProblemDetail> invalidProfile(InvalidProfileException ex,
+                                                 HttpServletRequest request) {
+        return problemResponse(HttpStatus.BAD_REQUEST, "Invalid request",
+                ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(InvalidVerificationCodeException.class)
+    ResponseEntity<ProblemDetail> invalidVerificationCode(
+            InvalidVerificationCodeException ex, HttpServletRequest request) {
+        return problemResponse(HttpStatus.BAD_REQUEST, "Invalid verification code",
+                ex.getMessage(), request);
+    }
+
     @ExceptionHandler(LinkNotProtectedException.class)
     ResponseEntity<ProblemDetail> linkNotProtected(LinkNotProtectedException ex,
                                                    HttpServletRequest request) {
@@ -190,6 +208,13 @@ public class ApiExceptionHandler {
     ResponseEntity<ProblemDetail> aliasNotAllowed(AliasNotAllowedException ex,
                                                   HttpServletRequest request) {
         return problemResponse(HttpStatus.FORBIDDEN, "Custom aliases require the paid plan",
+                ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(IncorrectCurrentPasswordException.class)
+    ResponseEntity<ProblemDetail> incorrectCurrentPassword(
+            IncorrectCurrentPasswordException ex, HttpServletRequest request) {
+        return problemResponse(HttpStatus.FORBIDDEN, "Incorrect password",
                 ex.getMessage(), request);
     }
 
@@ -334,6 +359,13 @@ public class ApiExceptionHandler {
     ResponseEntity<ProblemDetail> paypalFailure(PayPalException ex,
                                                 HttpServletRequest request) {
         return problemResponse(HttpStatus.BAD_GATEWAY, "Payment provider unavailable",
+                ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(EmailDeliveryException.class)
+    ResponseEntity<ProblemDetail> emailDeliveryFailed(EmailDeliveryException ex,
+                                                      HttpServletRequest request) {
+        return problemResponse(HttpStatus.BAD_GATEWAY, "Email delivery unavailable",
                 ex.getMessage(), request);
     }
 

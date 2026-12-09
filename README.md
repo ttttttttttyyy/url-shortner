@@ -41,6 +41,8 @@ The system also includes an administrative interface for managing users, monitor
 - Create, view, edit, and delete their links.
 - Monitor basic link statistics.
 - Manage link expiration settings.
+- Verify their email with a six-digit code before signing in, change their
+  email through a verified code flow, and reset a forgotten password by email.
 
 **Premium Users**
 
@@ -134,6 +136,12 @@ cookie. Configure it with:
 | `AUTH_REFRESH_COOKIE_SECURE` | `true` | Disable only for local plain HTTP |
 | `AUTH_REFRESH_COOKIE_SAME_SITE` | `Lax` | Refresh cookie `SameSite` attribute |
 | `BCRYPT_STRENGTH` | `10` | Password hashing cost |
+| `RESEND_API_KEY` | empty | Resend SDK key; empty keeps codes in memory locally |
+| `RESEND_TEMPLATE_ID` | published template id | Resend template that renders the six-digit code |
+| `VERIFICATION_CODE_LENGTH` | `6` | Number of digits in verification codes |
+| `VERIFICATION_CODE_TTL` | `5m` | Code lifetime |
+| `VERIFICATION_CODE_MAX_ATTEMPTS` | `5` | Wrong attempts before a code is burned |
+| `VERIFICATION_RESEND_COOLDOWN` | `60s` | Minimum interval between two codes |
 | `CORS_ALLOWED_ORIGINS` | localhost dev origins | Explicit browser origin allow-list |
 | `PAYPAL_MODE` | `sandbox` | PayPal API mode (`sandbox` or `live`) |
 | `PAYPAL_CLIENT_ID` | empty | PayPal OAuth client id |

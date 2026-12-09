@@ -148,6 +148,7 @@ class ReportSubmissionIntegrationTest {
         AppUser admin = new AppUser();
         admin.setEmail("admin-reports@example.com");
         admin.setPasswordHash(passwordEncoder.encode("correct-horse"));
+        admin.setEmailVerifiedAt(java.time.Instant.now());
         admin.setRole(UserRole.ADMIN);
         admin.setStatus(UserStatus.ACTIVE);
         users.saveAndFlush(admin);

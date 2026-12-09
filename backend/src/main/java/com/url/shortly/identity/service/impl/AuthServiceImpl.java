@@ -15,41 +15,54 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.url.shortly.audit.enums.AuditAction;
+import com.url.shortly.audit.service.AuditService;
+import com.url.shortly.identity.dto.ChangePasswordRequest;
+import com.url.shortly.identity.dto.ConfirmEmailChangeRequest;
 import com.url.shortly.identity.dto.LoginRequest;
+import com.url.shortly.identity.dto.PasswordResetConfirmRequest;
 import com.url.shortly.identity.dto.RegisterRequest;
+import com.url.shortly.identity.dto.UpdateProfileRequest;
 import com.url.shortly.identity.dto.UserProfile;
+import com.url.shortly.identity.dto.VerifyEmailRequest;
 import com.url.shortly.identity.entity.AppUser;
 import com.url.shortly.identity.entity.AuthSession;
 import com.url.shortly.identity.repository.AppUserRepository;
 import com.url.shortly.identity.repository.AuthSessionRepository;
-import com.url.shortly.shared.config.AppProperties;
-import com.url.shortly.audit.enums.AuditAction;
-import com.url.shortly.shared.domain.PlanTier;
-import com.url.shortly.shared.domain.UserRole;
-import com.url.shortly.shared.domain.UserStatus;
+import com.url.shortly.identity.service.AuthService;
+import com.url.shortly.identity.service.VerificationCodeService;
 import com.url.shortly.identity.support.AuthRateLimitGuard;
+import com.url.shortly.identity.support.AuthResult;
 import com.url.shortly.identity.support.ClientMetadata;
 import com.url.shortly.identity.support.EmailNormalizer;
 import com.url.shortly.identity.support.JwtService;
-import com.url.shortly.shared.security.TokenHasher;
-import com.url.shortly.audit.service.AuditService;
-import com.url.shortly.identity.support.AuthResult;
-import com.url.shortly.identity.service.AuthService;
-import com.url.shortly.subscriptions.service.PlanTierResolver;
+import com.url.shortly.identity.support.VerificationPurpose;
+import com.url.shortly.shared.config.AppProperties;
+import com.url.shortly.shared.domain.PlanTier;
+import com.url.shortly.shared.domain.UserRole;
+import com.url.shortly.shared.domain.UserStatus;
 import com.url.shortly.shared.error.exceptions.AccountUnavailableException;
 import com.url.shortly.shared.error.exceptions.EmailAlreadyRegisteredException;
+import com.url.shortly.shared.error.exceptions.IncorrectCurrentPasswordException;
 import com.url.shortly.shared.error.exceptions.InvalidCredentialsException;
 import com.url.shortly.shared.error.exceptions.InvalidPasswordException;
+import com.url.shortly.shared.error.exceptions.InvalidProfileException;
 import com.url.shortly.shared.error.exceptions.InvalidRefreshTokenException;
+import com.url.shortly.shared.error.exceptions.InvalidVerificationCodeException;
+import com.url.shortly.shared.security.TokenHasher;
+import com.url.shortly.subscriptions.service.PlanTierResolver;
 
 /**
- * FR-05 authentication and refresh-session lifecycle.
+ * FR-05 authentication, account settings and refresh-session lifecycle.
  *
  * <p>Passwords use the configured bcrypt encoder. Access tokens are
  * short-lived HMAC JWTs; refresh tokens are 256-bit random values stored only
  * as SHA-256 hashes. Each refresh rotates the token. Presenting a token that
  * was already rotated revokes its whole family, which is the standard
  * detection response for a stolen refresh token.
+ *
+ * <p>Email addresses and password resets use one-time codes supplied by
+ * {@link VerificationCodeService}; no code is ever stored in plaintext.
  */
 @Service
 public class AuthServiceImpl implements AuthService {
@@ -70,18 +83,20 @@ public class AuthServiceImpl implements AuthService {
     private final AuthRateLimitGuard rateLimitGuard;
     private final PlanTierResolver tierResolver;
     private final AuditService audit;
+    private final VerificationCodeService verificationCodes;
     private final SecureRandom secureRandom = new SecureRandom();
     private final String dummyPasswordHash;
 
     public AuthServiceImpl(AppUserRepository users,
-                          AuthSessionRepository sessions,
-                          PasswordEncoder passwordEncoder,
-                          JwtService jwtService,
-                          AppProperties properties,
-                          Clock clock,
-                          AuthRateLimitGuard rateLimitGuard,
-                          PlanTierResolver tierResolver,
-                          AuditService audit) {
+                           AuthSessionRepository sessions,
+                           PasswordEncoder passwordEncoder,
+                           JwtService jwtService,
+                           AppProperties properties,
+                           Clock clock,
+                           AuthRateLimitGuard rateLimitGuard,
+                           PlanTierResolver tierResolver,
+                           AuditService audit,
+                           VerificationCodeService verificationCodes) {
         this.users = users;
         this.sessions = sessions;
         this.passwordEncoder = passwordEncoder;
@@ -91,6 +106,7 @@ public class AuthServiceImpl implements AuthService {
         this.rateLimitGuard = rateLimitGuard;
         this.tierResolver = tierResolver;
         this.audit = audit;
+        this.verificationCodes = verificationCodes;
         // Equalizes the expensive verification path for unknown emails so the
         // login endpoint does not leak account existence through timing.
         this.dummyPasswordHash = passwordEncoder.encode("shortly-invalid-password-placeholder");
@@ -98,7 +114,7 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     @Transactional
-    public AuthResult register(RegisterRequest request, ClientMetadata metadata) {
+    public UserProfile register(RegisterRequest request, ClientMetadata metadata) {
         validatePassword(request.password());
         String email = EmailNormalizer.normalize(request.email());
 
@@ -122,7 +138,8 @@ public class AuthServiceImpl implements AuthService {
 
         log.info("Registered user {}", user.getId());
         audit.record(AuditAction.ACCOUNT_REGISTERED, user.getId(), "USER", user.getId(), null);
-        return createSession(user, metadata, UUID.randomUUID().toString());
+        sendCode(user, email, VerificationPurpose.EMAIL_VERIFY);
+        return UserProfile.from(user, tierResolver.tierFor(user.getId()));
     }
 
     @Override
@@ -145,7 +162,8 @@ public class AuthServiceImpl implements AuthService {
                 request.password(),
                 user == null ? dummyPasswordHash : user.getPasswordHash());
 
-        if (user == null || !passwordMatches || !user.isActive()) {
+        if (user == null || !passwordMatches || !user.isActive()
+                || user.getEmailVerifiedAt() == null) {
             throw new InvalidCredentialsException();
         }
 
@@ -216,10 +234,191 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional(readOnly = true)
     public UserProfile profile(Long userId) {
-        AppUser user = users.findById(userId)
+        AppUser user = activeUser(userId);
+        return UserProfile.from(user, tierResolver.tierFor(userId));
+    }
+
+    @Override
+    @Transactional
+    public UserProfile updateProfile(Long userId, UpdateProfileRequest request) {
+        AppUser user = activeUser(userId);
+        user.setDisplayName(normalizeDisplayName(request.displayName()));
+
+        String requested = requestedEmail(request.email());
+        if (requested != null && !requested.equals(user.getEmail())) {
+            if (users.existsByEmail(requested) || users.existsByPendingEmail(requested)) {
+                throw new EmailAlreadyRegisteredException();
+            }
+            user.setPendingEmail(requested);
+            users.saveAndFlush(user);
+            sendCode(user, requested, VerificationPurpose.EMAIL_CHANGE);
+            audit.record(AuditAction.EMAIL_CHANGE_REQUESTED, user.getId(),
+                    "USER", user.getId(), null);
+        } else {
+            // Re-submitting the current email cancels a pending change.
+            if (requested != null) {
+                user.setPendingEmail(null);
+            }
+            users.saveAndFlush(user);
+        }
+
+        log.info("User {} updated their profile", user.getId());
+        audit.record(AuditAction.PROFILE_UPDATED, user.getId(), "USER", user.getId(), null);
+        return UserProfile.from(user, tierResolver.tierFor(user.getId()));
+    }
+
+    @Override
+    @Transactional(noRollbackFor = InvalidVerificationCodeException.class)
+    public AuthResult verifyEmail(VerifyEmailRequest request, ClientMetadata metadata) {
+        String email = EmailNormalizer.normalize(request.email());
+        AppUser user = users.findByEmail(email)
+                .filter(AppUser::isActive)
+                .orElseThrow(InvalidVerificationCodeException::new);
+
+        verificationCodes.verify(user.getId(), VerificationPurpose.EMAIL_VERIFY, request.code());
+        user.setEmailVerifiedAt(clock.instant());
+        users.saveAndFlush(user);
+
+        log.info("User {} verified their email", user.getId());
+        audit.record(AuditAction.EMAIL_VERIFIED, user.getId(), "USER", user.getId(), null);
+        return createSession(user, metadata, UUID.randomUUID().toString());
+    }
+
+    @Override
+    @Transactional
+    public void resendVerificationCode(String email) {
+        String normalized = EmailNormalizer.normalize(email);
+        AppUser user = users.findByEmail(normalized).orElse(null);
+        VerificationPurpose purpose = VerificationPurpose.EMAIL_VERIFY;
+        if (user == null) {
+            user = users.findByPendingEmail(normalized).orElse(null);
+            purpose = VerificationPurpose.EMAIL_CHANGE;
+        }
+        if (user == null || !user.isActive()) {
+            return;
+        }
+        if (purpose == VerificationPurpose.EMAIL_VERIFY && user.getEmailVerifiedAt() != null) {
+            return;
+        }
+        if (verificationCodes.withinCooldown(user.getId(), purpose)) {
+            return;
+        }
+        sendCode(user, normalized, purpose);
+    }
+
+    @Override
+    @Transactional(noRollbackFor = InvalidVerificationCodeException.class)
+    public UserProfile confirmEmailChange(Long userId, ConfirmEmailChangeRequest request) {
+        AppUser user = activeUser(userId);
+        String newEmail = user.getPendingEmail();
+        if (newEmail == null || newEmail.isBlank()) {
+            throw new InvalidProfileException("No email change is pending");
+        }
+
+        verificationCodes.verify(userId, VerificationPurpose.EMAIL_CHANGE, request.code());
+        if (users.existsByEmail(newEmail)) {
+            throw new EmailAlreadyRegisteredException();
+        }
+
+        user.setEmail(newEmail);
+        user.setPendingEmail(null);
+        try {
+            users.saveAndFlush(user);
+        } catch (DataIntegrityViolationException ex) {
+            throw new EmailAlreadyRegisteredException();
+        }
+
+        log.info("User {} confirmed a new email", user.getId());
+        audit.record(AuditAction.EMAIL_CHANGED, user.getId(), "USER", user.getId(), null);
+        return UserProfile.from(user, tierResolver.tierFor(user.getId()));
+    }
+
+    @Override
+    @Transactional
+    public void changePassword(Long userId, ChangePasswordRequest request, String rawRefreshToken) {
+        AppUser user = activeUser(userId);
+
+        if (request.newPassword() == null) {
+            throw new InvalidPasswordException("New password is required");
+        }
+        if (request.newPassword().getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES) {
+            throw new InvalidPasswordException("Password must be at most 72 bytes");
+        }
+        if (request.currentPassword() == null
+                || !passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+            throw new IncorrectCurrentPasswordException();
+        }
+        if (passwordEncoder.matches(request.newPassword(), user.getPasswordHash())) {
+            throw new InvalidPasswordException(
+                    "Choose a password that is different from your current one.");
+        }
+
+        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        users.saveAndFlush(user);
+
+        // The current session stays signed in; every other device is logged out.
+        String familyId = null;
+        if (rawRefreshToken != null && !rawRefreshToken.isBlank()
+                && rawRefreshToken.length() <= MAX_REFRESH_TOKEN_LENGTH) {
+            familyId = sessions.findByRefreshTokenHash(TokenHasher.sha256Hex(rawRefreshToken))
+                    .map(AuthSession::getFamilyId)
+                    .orElse(null);
+        }
+        sessions.revokeOtherSessions(userId, familyId, clock.instant());
+
+        log.info("User {} changed their password", user.getId());
+        audit.record(AuditAction.PASSWORD_CHANGED, user.getId(), "USER", user.getId(), null);
+    }
+
+    @Override
+    @Transactional
+    public void requestPasswordReset(String email) {
+        String normalized = EmailNormalizer.normalize(email);
+        AppUser user = users.findByEmail(normalized)
+                .filter(AppUser::isActive)
+                .orElse(null);
+        // The response is generic, so unknown accounts and cooldowns are silent.
+        if (user == null
+                || verificationCodes.withinCooldown(user.getId(), VerificationPurpose.PASSWORD_RESET)) {
+            return;
+        }
+        sendCode(user, normalized, VerificationPurpose.PASSWORD_RESET);
+        audit.record(AuditAction.PASSWORD_RESET_REQUESTED, null, "USER", user.getId(), null);
+    }
+
+    @Override
+    @Transactional(noRollbackFor = InvalidVerificationCodeException.class)
+    public void confirmPasswordReset(PasswordResetConfirmRequest request) {
+        validatePassword(request.newPassword());
+        String email = EmailNormalizer.normalize(request.email());
+        AppUser user = users.findByEmail(email)
+                .filter(AppUser::isActive)
+                .orElseThrow(InvalidVerificationCodeException::new);
+
+        verificationCodes.verify(user.getId(), VerificationPurpose.PASSWORD_RESET, request.code());
+        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        users.saveAndFlush(user);
+        sessions.revokeOtherSessions(user.getId(), null, clock.instant());
+
+        log.info("User {} completed a password reset", user.getId());
+        audit.record(AuditAction.PASSWORD_RESET_COMPLETED, null, "USER", user.getId(), null);
+    }
+
+    @Override
+    @Transactional
+    public void resendPasswordReset(String email) {
+        requestPasswordReset(email);
+    }
+
+    private void sendCode(AppUser user, String destination, VerificationPurpose purpose) {
+        verificationCodes.issueAndSend(user.getId(), destination, purpose);
+        audit.record(AuditAction.EMAIL_VERIFICATION_SENT, null, "USER", user.getId(), null);
+    }
+
+    private AppUser activeUser(Long userId) {
+        return users.findById(userId)
                 .filter(AppUser::isActive)
                 .orElseThrow(AccountUnavailableException::new);
-        return UserProfile.from(user, tierResolver.tierFor(userId));
     }
 
     private AuthResult createSession(AppUser user, ClientMetadata metadata, String familyId) {
@@ -285,6 +484,11 @@ public class AuthServiceImpl implements AuthService {
         }
         String trimmed = displayName.trim();
         return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private static String requestedEmail(String raw) {
+        String normalized = EmailNormalizer.normalize(raw);
+        return normalized == null || normalized.isBlank() ? null : normalized;
     }
 
     private static String truncate(String value, int maxLength) {
