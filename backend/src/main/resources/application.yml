@@ -44,6 +44,11 @@ spring:
       include-exception: false
 
 server:
+  # IPv4-only bind by default: IPv6 connections are not accepted. Binding
+  # 0.0.0.0 alone still opens a dual-stack socket, so the JVM must also be
+  # started with java.net.preferIPv4Stack=true (see JAVA_TOOL_OPTIONS in
+  # .env.example). Set SERVER_ADDRESS=:: and drop that flag to accept IPv6.
+  address: ${SERVER_ADDRESS:0.0.0.0}
   port: ${SERVER_PORT:10004}
   shutdown: graceful
   # Use the container's trusted-proxy support (Tomcat RemoteIpValve) rather
