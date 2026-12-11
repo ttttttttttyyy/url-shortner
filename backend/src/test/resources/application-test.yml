@@ -28,3 +28,8 @@ app:
       bcrypt-strength: 4
   ads:
     enabled: false
+  analytics:
+    # Never download a geo database during tests, and never read a
+    # developer-local ./data/geo directory either.
+    geo-auto-update: false
+    geo-db-dir: ./target/test-geo

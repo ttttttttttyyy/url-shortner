@@ -167,6 +167,8 @@ public record AppProperties(
             @DefaultValue("24h") Duration uniqueClickWindow,
             @DefaultValue("365") int retentionDays,
             @DefaultValue("country") String geoGranularity,
-            @DefaultValue("true") boolean anonymizeIp) {
+            @DefaultValue("true") boolean anonymizeIp,
+            @DefaultValue("./data/geo") String geoDbDir,
+            @DefaultValue("true") boolean geoAutoUpdate) {
     }
 }

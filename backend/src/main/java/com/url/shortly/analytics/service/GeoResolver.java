@@ -5,11 +5,13 @@ import jakarta.servlet.http.HttpServletRequest;
 /**
  * Seam for resolving a country from the redirect request.
  *
- * <p>No GeoIP provider is selected yet, so the default implementation returns
- * {@code null}. Implementations must return an ISO-3166 alpha-2 code (case is
- * normalized at recording). FR-10 breakdowns omit the country dimension when
- * no data is available, as the SoW requires. A provider-backed bean can replace
- * this one without changing the analytics API.
+ * <p>The default implementation resolves against the locally installed
+ * DB-IP Country Lite MMDB (see {@code MmdbGeoResolver}) and returns
+ * {@code null} whenever no usable database is loaded or the address has no
+ * known country — FR-10 breakdowns omit the country dimension in that case,
+ * as the SoW requires. Implementations must return an ISO-3166 alpha-2 code
+ * (case is normalized at recording) and must never throw into the redirect
+ * path.
  */
 public interface GeoResolver {
 

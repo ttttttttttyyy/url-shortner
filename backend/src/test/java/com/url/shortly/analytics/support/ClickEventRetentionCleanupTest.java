@@ -68,7 +68,7 @@ class ClickEventRetentionCleanupTest {
         ClickEventRepository repository = mock(ClickEventRepository.class);
         AppProperties properties = new AppProperties(
                 null, null, null, null, null, null,
-                new AppProperties.Analytics(Duration.ofHours(24), 0, "country", true),
+                new AppProperties.Analytics(Duration.ofHours(24), 0, "country", true, "./data/geo", true),
                 null);
         ClickEventRetentionCleanup disabled = new ClickEventRetentionCleanup(
                 repository, properties, Clock.fixed(Instant.now(), ZoneOffset.UTC));

@@ -120,6 +120,8 @@ variables:
 | `RATE_LIMIT_LOGIN_IP` | `60` | Login attempts per address per window (FR-05) |
 | `RATE_LIMIT_REPORT` | `10` | Abuse reports per address per window (FR-17) |
 | `TRUSTED_PROXIES` | loopback only | Java regex of direct peers allowed to supply `X-Forwarded-For` |
+| `ANALYTICS_GEO_DB_DIR` | `./data/geo` | Directory holding the auto-installed DB-IP Country Lite MMDB (FR-10); use a persistent volume in production |
+| `ANALYTICS_GEO_AUTO_UPDATE` | `true` | Download/refresh the geo database on a schedule; `false` loads a pre-seeded database only |
 
 Authentication (FR-05) uses a short-lived bearer JWT plus an opaque refresh
 cookie. Configure it with:

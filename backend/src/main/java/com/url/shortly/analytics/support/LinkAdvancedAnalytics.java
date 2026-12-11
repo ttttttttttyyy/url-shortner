@@ -6,7 +6,8 @@ import java.util.List;
  * Advanced breakdowns for one link (FR-10).
  *
  * <p>Every list is sorted by clicks descending. Categories absent from the
- * data are omitted; country is omitted entirely until a geo provider exists.
+ * data are omitted; country is omitted for clicks recorded while no geo
+ * database was loaded or no country could be resolved.
  */
 public record LinkAdvancedAnalytics(
         Long linkId,

@@ -269,6 +269,12 @@ app:
     retention-days: ${ANALYTICS_RETENTION_DAYS:365}
     geo-granularity: ${ANALYTICS_GEO_GRANULARITY:country}
     anonymize-ip: true
+    # FR-10 geo database: DB-IP Country Lite MMDB files are installed and
+    # refreshed automatically by a scheduled job; point this at a persistent
+    # volume in production. Set ANALYTICS_GEO_AUTO_UPDATE=false to load a
+    # pre-seeded database without downloading.
+    geo-db-dir: ${ANALYTICS_GEO_DB_DIR:./data/geo}
+    geo-auto-update: ${ANALYTICS_GEO_AUTO_UPDATE:true}
 
 logging:
   level:

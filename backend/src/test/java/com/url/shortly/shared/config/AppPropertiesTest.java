@@ -77,6 +77,10 @@ class AppPropertiesTest {
         assertThat(appProperties.analytics().retentionDays()).isEqualTo(365);
         assertThat(appProperties.analytics().geoGranularity()).isEqualTo("country");
         assertThat(appProperties.analytics().anonymizeIp()).isTrue();
+        // The test profile disables geo downloads and redirects the database
+        // directory away from any developer-local ./data/geo contents.
+        assertThat(appProperties.analytics().geoDbDir()).isEqualTo("./target/test-geo");
+        assertThat(appProperties.analytics().geoAutoUpdate()).isFalse();
     }
 
     @Test

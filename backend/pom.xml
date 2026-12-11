@@ -73,6 +73,15 @@
 			<groupId>com.github.ben-manes.caffeine</groupId>
 			<artifactId>caffeine</artifactId>
 		</dependency>
+		<!-- Low-level MaxMind DB reader (Apache-2.0): reads the locally
+		     installed DB-IP Country Lite MMDB for FR-10 country analytics.
+		     Only country.iso_code is deserialized, so provider schema
+		     extras cannot break lookups. -->
+		<dependency>
+			<groupId>com.maxmind.db</groupId>
+			<artifactId>maxmind-db</artifactId>
+			<version>4.2.0</version>
+		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-configuration-processor</artifactId>
