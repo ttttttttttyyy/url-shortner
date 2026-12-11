@@ -125,7 +125,7 @@ class LinkApiControllerTest {
         given(rateLimitPolicyResolver.policiesFor(any(), any())).willReturn(List.of());
         given(clock.instant()).willReturn(Instant.parse("2026-11-20T12:00:00Z"));
         given(appProperties.analytics()).willReturn(
-                new AppProperties.Analytics(Duration.ofHours(24), 365, "country", true));
+                new AppProperties.Analytics(Duration.ofHours(24), 365, "country", true, "./data/geo", true));
     }
 
     @Test

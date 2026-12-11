@@ -120,6 +120,8 @@ variables:
 | `RATE_LIMIT_LOGIN_IP` | `60` | Login attempts per address per window (FR-05) |
 | `RATE_LIMIT_REPORT` | `10` | Abuse reports per address per window (FR-17) |
 | `TRUSTED_PROXIES` | loopback only | Java regex of direct peers allowed to supply `X-Forwarded-For` |
+| `ANALYTICS_GEO_DB_DIR` | `./data/geo` | Directory holding the auto-installed DB-IP Country Lite MMDB (FR-10); use a persistent volume in production |
+| `ANALYTICS_GEO_AUTO_UPDATE` | `true` | Download/refresh the geo database on a schedule; `false` loads a pre-seeded database only |
 
 Authentication (FR-05) uses a short-lived bearer JWT plus an opaque refresh
 cookie. Configure it with:
@@ -149,6 +151,16 @@ cookie. Configure it with:
 | `PAYPAL_WEBHOOK_ID` | empty | Webhook id used for signature verification |
 | `PAID_PRICE_AMOUNT` | `9.99` | Paid plan checkout amount |
 | `PAID_PRICE_CURRENCY` | `USD` | Paid plan checkout currency |
+| `ADS_ENABLED` | `true` (prod) / `false` (dev) | Master switch for the ad interstitial |
+| `ADS_INTERSTITIAL_ENABLED` | `true` | Interstitial-specific switch |
+| `ADS_PROVIDER` | `none` | `none` placeholder, or `gpt-test` for Google's public test slots |
+| `ADS_SCRIPT_URL` | empty | Provider script URL for non-GPT providers |
+| `ADS_AD_SLOT` | `/6355419/Travel/Europe/France/Paris` | GPT test ad-unit path |
+| `ADS_GPT_SCRIPT_URL` | Google GPT CDN | GPT library URL |
+| `ADS_AD_COUNT` | `5` | Number of GPT test slots (1–10) |
+| `ADS_WAIT_SECONDS` | `15` | Countdown before JS creates the Continue link |
+| `ADS_CONTINUE_TTL` | `90s` | Continue-token and cookie lifetime |
+| `ANALYTICS_RETENTION_DAYS` | `365` | Click-event retention; nightly purge, `<= 0` disables |
 
 `TRUSTED_PROXIES` is a regex, not a CIDR list. The default is:
 

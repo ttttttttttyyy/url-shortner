@@ -77,6 +77,10 @@ class AppPropertiesTest {
         assertThat(appProperties.analytics().retentionDays()).isEqualTo(365);
         assertThat(appProperties.analytics().geoGranularity()).isEqualTo("country");
         assertThat(appProperties.analytics().anonymizeIp()).isTrue();
+        // The test profile disables geo downloads and redirects the database
+        // directory away from any developer-local ./data/geo contents.
+        assertThat(appProperties.analytics().geoDbDir()).isEqualTo("./target/test-geo");
+        assertThat(appProperties.analytics().geoAutoUpdate()).isFalse();
     }
 
     @Test
@@ -123,6 +127,17 @@ class AppPropertiesTest {
         assertThat(rateLimit.loginAttempts()).isEqualTo(10);
         assertThat(rateLimit.registrationAttempts()).isEqualTo(5);
         assertThat(rateLimit.reportAttempts()).isEqualTo(10);
+    }
+
+    @Test
+    @DisplayName("Ad interstitial waits 15s and suppresses the cookie for 90s")
+    void adDefaults() {
+        AppProperties.Ads.Interstitial ads = appProperties.ads().interstitial();
+
+        assertThat(ads.adCount()).isEqualTo(5);
+        assertThat(ads.waitSeconds()).isEqualTo(15);
+        assertThat(ads.continueTokenTtl()).isEqualTo(Duration.ofSeconds(90));
+        assertThat(ads.providers()).isEmpty();
     }
 
     @Test

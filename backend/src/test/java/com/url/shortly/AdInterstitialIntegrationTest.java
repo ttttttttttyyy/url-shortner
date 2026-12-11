@@ -83,20 +83,40 @@ class AdInterstitialIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML))
                 .andExpect(content().string(containsString("Advertisement")))
-                .andExpect(content().string(containsString("Continue to your destination")))
+                .andExpect(content().string(containsString("data-continue-url=")))
                 .andExpect(content().string(org.hamcrest.Matchers.not(
                         containsString("https://example.com/guest-ad"))))
-                .andExpect(header().string(HttpHeaders.SET_COOKIE,
-                        containsString("SHORTLY_AD_CONTINUE")))
+                .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE))
                 .andReturn();
 
         assertThat(clicks.countByLinkId(id.longValue())).isZero();
 
         String token = continueToken(interstitial);
         mockMvc.perform(get("/" + code).param("continue", token))
-                .andExpect(status().isFound());
+                .andExpect(status().isFound())
+                .andExpect(header().string(HttpHeaders.SET_COOKIE,
+                        containsString("SHORTLY_AD_CONTINUE")));
 
         assertThat(clicks.countByLinkId(id.longValue())).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("Reloading the ad page without continuing shows the ad again")
+    void reloadWithoutContinueShowsAdAgain() throws Exception {
+        MvcResult created = mockMvc.perform(post(LINKS)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"url\":\"https://example.com/reload-ad\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String code = JsonPath.read(created.getResponse().getContentAsString(), "$.shortCode");
+
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(get("/" + code))
+                    .andExpect(status().isOk())
+                    .andExpect(content().string(containsString("Advertisement")))
+                    .andExpect(content().string(containsString("data-continue-url=")))
+                    .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+        }
     }
 
     @Test

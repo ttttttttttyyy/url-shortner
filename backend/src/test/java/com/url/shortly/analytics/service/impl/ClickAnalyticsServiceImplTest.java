@@ -41,7 +41,7 @@ class ClickAnalyticsServiceImplTest {
     void setUp() {
         AppProperties properties = new AppProperties(
                 "https://sho.rt", null, null, null, null, null,
-                new AppProperties.Analytics(Duration.ofHours(24), 365, "country", true), null);
+                new AppProperties.Analytics(Duration.ofHours(24), 365, "country", true, "./data/geo", true), null);
         service = new ClickAnalyticsServiceImpl(clicks, properties,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }

@@ -44,6 +44,11 @@ spring:
       include-exception: false
 
 server:
+  # IPv4-only bind by default: IPv6 connections are not accepted. Binding
+  # 0.0.0.0 alone still opens a dual-stack socket, so the JVM must also be
+  # started with java.net.preferIPv4Stack=true (see JAVA_TOOL_OPTIONS in
+  # .env.example). Set SERVER_ADDRESS=:: and drop that flag to accept IPv6.
+  address: ${SERVER_ADDRESS:0.0.0.0}
   port: ${SERVER_PORT:10004}
   shutdown: graceful
   # Use the container's trusted-proxy support (Tomcat RemoteIpValve) rather
@@ -242,9 +247,13 @@ app:
       enabled: ${ADS_INTERSTITIAL_ENABLED:true}
       provider: ${ADS_PROVIDER:none}
       script-url: ${ADS_SCRIPT_URL:}
-      continue-delay-seconds: ${ADS_CONTINUE_DELAY_SECONDS:0}
-      require-user-action: true
-      continue-token-ttl: ${ADS_CONTINUE_TTL:10m}
+      ad-slot: ${ADS_AD_SLOT:/6355419/Travel/Europe/France/Paris}
+      gpt-script-url: ${ADS_GPT_SCRIPT_URL:https://securepubads.g.doubleclick.net/tag/js/gpt.js}
+      ad-count: ${ADS_AD_COUNT:5}
+      wait-seconds: ${ADS_WAIT_SECONDS:${ADS_CONTINUE_DELAY_SECONDS:15}}
+      continue-token-ttl: ${ADS_CONTINUE_TTL:90s}
+      # Per-provider overrides: providers.<name>.wait-seconds / .continue-token-ttl
+      providers: {}
 
   plans:
     free: # placeholder limits pending project-owner decision
@@ -265,6 +274,12 @@ app:
     retention-days: ${ANALYTICS_RETENTION_DAYS:365}
     geo-granularity: ${ANALYTICS_GEO_GRANULARITY:country}
     anonymize-ip: true
+    # FR-10 geo database: DB-IP Country Lite MMDB files are installed and
+    # refreshed automatically by a scheduled job; point this at a persistent
+    # volume in production. Set ANALYTICS_GEO_AUTO_UPDATE=false to load a
+    # pre-seeded database without downloading.
+    geo-db-dir: ${ANALYTICS_GEO_DB_DIR:./data/geo}
+    geo-auto-update: ${ANALYTICS_GEO_AUTO_UPDATE:true}
 
 logging:
   level:

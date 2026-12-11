@@ -17,6 +17,9 @@ Thumbs.db
 *.log
 logs/
 
+# GeoIP database downloaded at runtime (FR-10 DB-IP MMDB) — never commit
+backend/data/
+
 # Build output (safety net — subprojects also ignore these)
 target/
 build/

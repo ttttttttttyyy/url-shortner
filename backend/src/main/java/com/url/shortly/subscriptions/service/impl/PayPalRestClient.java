@@ -107,10 +107,17 @@ public class PayPalRestClient implements PayPalClient {
 
         String relatedOrder = text(response.path("supplementary_data")
                 .path("related_ids"), "order_id");
+        // PayPal's capture response carries custom_id on the capture object,
+        // not reliably on the purchase unit (verified against the sandbox);
+        // accept either location.
+        String customId = text(unit, "custom_id");
+        if (customId == null) {
+            customId = text(capture, "custom_id");
+        }
         return new Capture(
                 text(capture, "id"),
                 text(response, "status"),
-                text(unit, "custom_id"),
+                customId,
                 relatedOrder == null ? orderId : relatedOrder);
     }
 

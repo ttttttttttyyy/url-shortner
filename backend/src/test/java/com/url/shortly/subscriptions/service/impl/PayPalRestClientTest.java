@@ -102,9 +102,11 @@ class PayPalRestClientTest {
                         """;
             }
             case "/v2/checkout/orders/order-1/capture" ->
+                    // Real capture responses put custom_id on the capture
+                    // object, not on the purchase unit (verified in sandbox).
                     response = """
-                            {"status":"COMPLETED","purchase_units":[{"custom_id":"7",
-                             "payments":{"captures":[{"id":"capture-1"}]}}],
+                            {"status":"COMPLETED","purchase_units":[{
+                             "payments":{"captures":[{"id":"capture-1","status":"COMPLETED","custom_id":"7"}]}}],
                              "supplementary_data":{"related_ids":{"order_id":"order-1"}}}
                             """;
             case "/v1/notifications/verify-webhook-signature" -> {

@@ -3,6 +3,7 @@ package com.url.shortly.shared.config;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
@@ -131,9 +132,16 @@ public record AppProperties(
                 @DefaultValue("true") boolean enabled,
                 @DefaultValue("none") String provider,
                 String scriptUrl,
-                @DefaultValue("0") int continueDelaySeconds,
-                @DefaultValue("true") boolean requireUserAction,
-                @DefaultValue("10m") Duration continueTokenTtl) {
+                @DefaultValue("/6355419/Travel/Europe/France/Paris") String adSlot,
+                @DefaultValue("https://securepubads.g.doubleclick.net/tag/js/gpt.js") String gptScriptUrl,
+                @DefaultValue("5") int adCount,
+                @DefaultValue("15") int waitSeconds,
+                @DefaultValue("90s") Duration continueTokenTtl,
+                Map<String, ProviderPolicy> providers) {
+
+            /** Optional per-provider override; null fields inherit the defaults. */
+            public record ProviderPolicy(Integer waitSeconds, Duration continueTokenTtl) {
+            }
         }
     }
 
@@ -159,6 +167,8 @@ public record AppProperties(
             @DefaultValue("24h") Duration uniqueClickWindow,
             @DefaultValue("365") int retentionDays,
             @DefaultValue("country") String geoGranularity,
-            @DefaultValue("true") boolean anonymizeIp) {
+            @DefaultValue("true") boolean anonymizeIp,
+            @DefaultValue("./data/geo") String geoDbDir,
+            @DefaultValue("true") boolean geoAutoUpdate) {
     }
 }

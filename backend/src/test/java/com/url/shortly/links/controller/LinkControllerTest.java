@@ -19,7 +19,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.url.shortly.ads.service.AdInterstitialService;
+import com.url.shortly.ads.support.AdContinueCookie;
 import com.url.shortly.ads.support.AdInterstitialPageRenderer;
+import com.url.shortly.ads.support.AdProviderPolicyResolver;
 import com.url.shortly.analytics.service.ClickAnalyticsService;
 import com.url.shortly.analytics.service.GeoResolver;
 import com.url.shortly.links.entity.Link;
@@ -71,6 +73,12 @@ class LinkControllerTest {
 
     @MockitoBean
     private AdInterstitialPageRenderer adPage;
+
+    @MockitoBean
+    private AdProviderPolicyResolver adProviderPolicyResolver;
+
+    @MockitoBean
+    private AdContinueCookie adContinueCookie;
 
     @MockitoBean
     private RateLimitPolicyResolver rateLimitPolicyResolver;
