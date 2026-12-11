@@ -242,9 +242,13 @@ app:
       enabled: ${ADS_INTERSTITIAL_ENABLED:true}
       provider: ${ADS_PROVIDER:none}
       script-url: ${ADS_SCRIPT_URL:}
-      continue-delay-seconds: ${ADS_CONTINUE_DELAY_SECONDS:0}
-      require-user-action: true
-      continue-token-ttl: ${ADS_CONTINUE_TTL:10m}
+      ad-slot: ${ADS_AD_SLOT:/6355419/Travel/Europe/France/Paris}
+      gpt-script-url: ${ADS_GPT_SCRIPT_URL:https://securepubads.g.doubleclick.net/tag/js/gpt.js}
+      ad-count: ${ADS_AD_COUNT:5}
+      wait-seconds: ${ADS_WAIT_SECONDS:${ADS_CONTINUE_DELAY_SECONDS:15}}
+      continue-token-ttl: ${ADS_CONTINUE_TTL:90s}
+      # Per-provider overrides: providers.<name>.wait-seconds / .continue-token-ttl
+      providers: {}
 
   plans:
     free: # placeholder limits pending project-owner decision

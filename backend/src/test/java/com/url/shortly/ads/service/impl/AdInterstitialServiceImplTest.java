@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Map;
 
 import javax.crypto.spec.SecretKeySpec;
 
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.url.shortly.ads.support.AdProviderPolicyResolver;
 import com.url.shortly.ads.support.AdTarget;
 import com.url.shortly.shared.config.AppProperties;
 
@@ -35,12 +37,13 @@ class AdInterstitialServiceImplTest {
                                 Duration.ofMinutes(30)),
                         null, null, null),
                 new AppProperties.Ads(true, new AppProperties.Ads.Interstitial(
-                        true, "none", null, 0, true, Duration.ofMinutes(10))),
+                        true, "none", null, null, null, 5, 15, Duration.ofSeconds(90), Map.of())),
                 null, null, null);
         service = new AdInterstitialServiceImpl(properties,
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 new SecretKeySpec("test-only-secret-at-least-32-bytes-long".getBytes(
-                        StandardCharsets.UTF_8), "HmacSHA256"));
+                        StandardCharsets.UTF_8), "HmacSHA256"),
+                new AdProviderPolicyResolver(properties));
     }
 
     @Test

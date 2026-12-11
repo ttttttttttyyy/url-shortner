@@ -87,11 +87,14 @@ Successful responses carry `Cache-Control: no-store`.
 - **`anonymize-ip` is always enforced.** Raw addresses are never stored or
   returned regardless of the flag; it is retained as descriptive plan/config
   metadata, not a switch that can weaken privacy.
+- **Retention purge.** `ClickEventRetentionCleanup` runs nightly and deletes
+  click rows older than `app.analytics.retention-days` (365 by default); a
+  non-positive window disables purging. Reporting reads were already bounded
+  by the same window, so purged rows never change a result.
 
 ## Out of scope
 
 - **FR-10:** geography, device, OS, browser and referrer breakdowns.
-- **FR-12:** retention purge of old click rows.
 - **FR-13:** implemented — a protected link records a click only after password verification and redirect.
 - **FR-19:** high-volume aggregation and shared analytics storage.
 
@@ -101,6 +104,7 @@ Successful responses carry `Cache-Control: no-store`.
 | --- | --- |
 | Unit | `ClickAnalyticsServiceImpTest` — unique-window dedupe, empty-day buckets, visitor hashing on record |
 | Full stack | `ClickAnalyticsIntegrationTest` — real redirects recorded, disabled links ignored, ownership, auth, range validation |
+| Full stack | `ClickEventRetentionCleanupTest` — expired events purged, recent kept, non-positive window disables |
 | Controller slice | `LinkApiControllerTest` — analytics response mapping |
 | Migration | `FlywayMigrationTest` — V3/V4 apply and click rows cascade with their link |
 | Regression | Full FR-03…FR-08 suites unchanged |

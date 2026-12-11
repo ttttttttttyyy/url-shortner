@@ -16,7 +16,9 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.url.shortly.ads.support.AdContinueCookie;
 import com.url.shortly.ads.support.AdInterstitialPageRenderer;
+import com.url.shortly.ads.support.AdProviderPolicyResolver;
 import com.url.shortly.ads.support.AdTarget;
 
 import com.url.shortly.shared.ratelimit.ClientIpResolver;
@@ -62,12 +64,16 @@ public class LinkController {
     private static final String ACCESS_PARAM = "access";
     private static final String ACCESS_COOKIE = "SHORTLY_LINK_ACCESS";
     private static final String CONTINUE_PARAM = "continue";
-    private static final String CONTINUE_COOKIE = "SHORTLY_AD_CONTINUE";
+    private static final String CONTINUE_COOKIE = AdContinueCookie.COOKIE_NAME;
+
+    private final AdProviderPolicyResolver adPolicies;
+    private final AdContinueCookie adContinueCookie;
 
     LinkController(LinkService linkService, LinkStatusPage statusPage,
                    ClickAnalyticsService clickAnalytics, ClientIpResolver clientIpResolver,
                    GeoResolver geoResolver, LinkPasswordService linkPasswords,
-                   AdInterstitialService adInterstitial, AdInterstitialPageRenderer adPage) {
+                   AdInterstitialService adInterstitial, AdInterstitialPageRenderer adPage,
+                   AdProviderPolicyResolver adPolicies, AdContinueCookie adContinueCookie) {
         this.linkService = linkService;
         this.statusPage = statusPage;
         this.clickAnalytics = clickAnalytics;
@@ -76,6 +82,8 @@ public class LinkController {
         this.linkPasswords = linkPasswords;
         this.adInterstitial = adInterstitial;
         this.adPage = adPage;
+        this.adPolicies = adPolicies;
+        this.adContinueCookie = adContinueCookie;
     }
 
     @Operation(summary = "Resolve a short link",
@@ -106,10 +114,14 @@ public class LinkController {
 
         // FR-14: eligible links show a labelled ad page first. The click is
         // recorded only on the final redirect, not for the interstitial view.
+        // The continue cookie is written on that redirect, not on ad render.
         Link link = resolution.link();
         AdTarget target = new AdTarget(link.getId(), link.getShortCode(), link.isShowAd());
-        if (adInterstitial.requiresInterstitial(target)
-                && !adInterstitial.continueTokenValid(continueToken(request), target)) {
+        boolean adRequired = adInterstitial.requiresInterstitial(target);
+        String token = continueToken(request);
+        boolean continued = adRequired && token != null
+                && adInterstitial.continueTokenValid(token, target);
+        if (adRequired && !continued) {
             return adPage.render(target, adInterstitial.issueContinueToken(target));
         }
 
@@ -138,12 +150,17 @@ public class LinkController {
             }
         }
 
-        return ResponseEntity.status(HttpStatus.FOUND)
+        ResponseEntity.BodyBuilder response = ResponseEntity.status(HttpStatus.FOUND)
                 .location(location)
                 .cacheControl(CacheControl.noStore())
                 .header("Referrer-Policy", "no-referrer")
-                .header("X-Robots-Tag", "noindex")
-                .build();
+                .header("X-Robots-Tag", "noindex");
+        if (continued) {
+            response.header(HttpHeaders.SET_COOKIE,
+                    adContinueCookie.create(token, target,
+                            adPolicies.activePolicy().continueTokenTtl()).toString());
+        }
+        return response.build();
     }
 
     /** Token from the query string (portable) or the scoped HttpOnly cookie. */

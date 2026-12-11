@@ -1,10 +1,10 @@
 package com.url.shortly.ads.service.impl;
 
+import com.url.shortly.ads.support.AdProviderPolicyResolver;
 import com.url.shortly.ads.support.AdTarget;
 
 import java.security.SecureRandom;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
@@ -45,13 +45,16 @@ public class AdInterstitialServiceImpl implements AdInterstitialService {
 
     private final AppProperties properties;
     private final Clock clock;
+    private final AdProviderPolicyResolver policies;
     private final NimbusJwtEncoder encoder;
     private final JwtDecoder decoder;
     private final SecureRandom secureRandom = new SecureRandom();
 
-    public AdInterstitialServiceImpl(AppProperties properties, Clock clock, SecretKey jwtSecretKey) {
+    public AdInterstitialServiceImpl(AppProperties properties, Clock clock, SecretKey jwtSecretKey,
+                                     AdProviderPolicyResolver policies) {
         this.properties = properties;
         this.clock = clock;
+        this.policies = policies;
         this.encoder = new NimbusJwtEncoder(new ImmutableSecret<>(jwtSecretKey));
 
         NimbusJwtDecoder nimbus = NimbusJwtDecoder.withSecretKey(jwtSecretKey)
@@ -79,7 +82,7 @@ public class AdInterstitialServiceImpl implements AdInterstitialService {
     @Override
     public String issueContinueToken(AdTarget target) {
         Instant issuedAt = clock.instant();
-        Instant expiresAt = issuedAt.plus(continueTtl());
+        Instant expiresAt = issuedAt.plus(policies.activePolicy().continueTokenTtl());
         byte[] nonce = new byte[16];
         secureRandom.nextBytes(nonce);
 
@@ -110,12 +113,5 @@ public class AdInterstitialServiceImpl implements AdInterstitialService {
         } catch (JwtException | IllegalArgumentException ex) {
             return false;
         }
-    }
-
-    private Duration continueTtl() {
-        AppProperties.Ads.Interstitial interstitial = properties.ads() == null
-                ? null : properties.ads().interstitial();
-        Duration ttl = interstitial == null ? null : interstitial.continueTokenTtl();
-        return ttl == null || ttl.isZero() || ttl.isNegative() ? Duration.ofMinutes(10) : ttl;
     }
 }

@@ -126,6 +126,17 @@ class AppPropertiesTest {
     }
 
     @Test
+    @DisplayName("Ad interstitial waits 15s and suppresses the cookie for 90s")
+    void adDefaults() {
+        AppProperties.Ads.Interstitial ads = appProperties.ads().interstitial();
+
+        assertThat(ads.adCount()).isEqualTo(5);
+        assertThat(ads.waitSeconds()).isEqualTo(15);
+        assertThat(ads.continueTokenTtl()).isEqualTo(Duration.ofSeconds(90));
+        assertThat(ads.providers()).isEmpty();
+    }
+
+    @Test
     @DisplayName("Refresh cookies are host-only, path-scoped and SameSite=Lax")
     void authCookieDefaults() {
         AppProperties.Security.Auth auth = appProperties.security().auth();
