@@ -1,0 +1,176 @@
+"use client";
+
+import * as React from "react";
+
+import {
+  loginAccount,
+  logoutAccount,
+  refreshSession,
+  registerAccount,
+  setAccessToken,
+  type AuthSession,
+  type SignUpInput,
+  type UserProfile,
+} from "@/services/api";
+import AuthModal from "@/components/AuthModal";
+import UpgradeModal from "@/components/UpgradeModal";
+
+/** `loading` = the refresh cookie is still being checked on first paint. */
+export type AuthStatus = "loading" | "authenticated" | "anonymous";
+
+export type AuthMode = "signin" | "signup";
+
+/** Why the auth dialog was opened, so it can explain itself. */
+export type AuthIntent = "nav" | "alias" | "track" | "links";
+
+interface AuthContextValue {
+  status: AuthStatus;
+  user: UserProfile | null;
+  signIn: (email: string, password: string) => Promise<void>;
+  signUp: (input: SignUpInput) => Promise<void>;
+  signOut: () => Promise<void>;
+
+  authMode: AuthMode | null;
+  authIntent: AuthIntent;
+  openAuth: (mode: AuthMode, intent?: AuthIntent) => void;
+  closeAuth: () => void;
+
+  upgradeReason: string | null;
+  openUpgrade: (reason: string) => void;
+  closeUpgrade: () => void;
+}
+
+const AuthContext = React.createContext<AuthContextValue | null>(null);
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [status, setStatus] = React.useState<AuthStatus>("loading");
+  const [user, setUser] = React.useState<UserProfile | null>(null);
+  const [expiresAt, setExpiresAt] = React.useState<number | null>(null);
+
+  const [authMode, setAuthMode] = React.useState<AuthMode | null>(null);
+  const [authIntent, setAuthIntent] = React.useState<AuthIntent>("nav");
+  const [upgradeReason, setUpgradeReason] = React.useState<string | null>(null);
+
+  /* ------------------------------ session ------------------------------- */
+
+  const adopt = React.useCallback((session: AuthSession) => {
+    setAccessToken(session.accessToken);
+    setUser(session.user);
+    setStatus("authenticated");
+    setExpiresAt(Date.now() + session.expiresIn * 1000);
+  }, []);
+
+  const drop = React.useCallback(() => {
+    setAccessToken(null);
+    setUser(null);
+    setStatus("anonymous");
+    setExpiresAt(null);
+  }, []);
+
+  const renew = React.useCallback(async () => {
+    const session = await refreshSession();
+    if (session) adopt(session);
+    else drop();
+  }, [adopt, drop]);
+
+  /* Rotate the access token shortly before it expires instead of letting a
+     later request fail with a 401. */
+  React.useEffect(() => {
+    if (expiresAt === null) return;
+    const delay = Math.max(1000, expiresAt - Date.now());
+    const id = window.setTimeout(() => void renew(), delay);
+    return () => window.clearTimeout(id);
+  }, [expiresAt, renew]);
+
+  /* First paint: recover the session from the HttpOnly refresh cookie. */
+  React.useEffect(() => {
+    let cancelled = false;
+    void refreshSession().then((session) => {
+      if (cancelled) return;
+      if (session) adopt(session);
+      else drop();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [adopt, drop]);
+
+  /* ------------------------------- actions ----------------------------- */
+
+  const signIn = React.useCallback(
+    async (email: string, password: string) => {
+      adopt(await loginAccount(email, password));
+      setAuthMode(null);
+    },
+    [adopt],
+  );
+
+  const signUp = React.useCallback(
+    async (input: SignUpInput) => {
+      adopt(await registerAccount(input));
+      setAuthMode(null);
+    },
+    [adopt],
+  );
+
+  const signOut = React.useCallback(async () => {
+    await logoutAccount();
+    drop();
+  }, [drop]);
+
+  /* -------------------------------- dialogs ---------------------------- */
+
+  const openAuth = React.useCallback((mode: AuthMode, intent: AuthIntent = "nav") => {
+    setAuthMode(mode);
+    setAuthIntent(intent);
+  }, []);
+
+  const closeAuth = React.useCallback(() => setAuthMode(null), []);
+  const openUpgrade = React.useCallback((reason: string) => setUpgradeReason(reason), []);
+  const closeUpgrade = React.useCallback(() => setUpgradeReason(null), []);
+
+  const value = React.useMemo<AuthContextValue>(
+    () => ({
+      status,
+      user,
+      signIn,
+      signUp,
+      signOut,
+      authMode,
+      authIntent,
+      openAuth,
+      closeAuth,
+      upgradeReason,
+      openUpgrade,
+      closeUpgrade,
+    }),
+    [
+      status,
+      user,
+      signIn,
+      signUp,
+      signOut,
+      authMode,
+      authIntent,
+      openAuth,
+      closeAuth,
+      upgradeReason,
+      openUpgrade,
+      closeUpgrade,
+    ],
+  );
+
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+      <AuthModal />
+      <UpgradeModal />
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth(): AuthContextValue {
+  const context = React.useContext(AuthContext);
+  if (!context) throw new Error("useAuth must be used inside an <AuthProvider>");
+  return context;
+}

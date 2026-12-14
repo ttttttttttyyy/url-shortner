@@ -66,13 +66,40 @@ export interface LinkStats {
   rangeDays: number;
 }
 
+/**
+ * `UserProfile` as returned by `/api/v1/auth/me` and nested in every auth
+ * response. `role` and `planTier` are backend enums serialized as strings.
+ */
+export interface UserProfile {
+  id: number;
+  email: string;
+  displayName: string | null;
+  role: string;
+  /** `GUEST` | `FREE` | `PAID`. Custom aliases need `PAID`. */
+  planTier: string;
+  emailVerified: boolean;
+  createdAt: string;
+}
+
+/** Body of register / login / refresh. */
+export interface AuthSession {
+  accessToken: string;
+  tokenType: string;
+  /** Access-token lifetime in seconds. */
+  expiresIn: number;
+  user: UserProfile;
+}
+
 export type ApiErrorCode =
   | "INVALID_URL"
+  | "INVALID_INPUT"
   | "ALIAS_TAKEN"
   | "ALIAS_INVALID"
   | "ALIAS_FORBIDDEN"
   | "NOT_FOUND"
   | "AUTH_REQUIRED"
+  | "INVALID_CREDENTIALS"
+  | "EMAIL_TAKEN"
   | "RATE_LIMITED"
   | "SERVER"
   | "NETWORK";
@@ -358,6 +385,25 @@ export function formatDate(iso: string): string {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Session                                                                     */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The access token lives only in memory — never in `localStorage`. The refresh
+ * token is an `HttpOnly` cookie the browser holds, so a page reload recovers
+ * the session by calling `refreshSession()` instead of reading storage.
+ */
+let accessToken: string | null = null;
+
+export function getAccessToken(): string | null {
+  return accessToken;
+}
+
+export function setAccessToken(token: string | null): void {
+  accessToken = token;
+}
+
+/* -------------------------------------------------------------------------- */
 /* HTTP                                                                        */
 /* -------------------------------------------------------------------------- */
 
@@ -365,6 +411,7 @@ async function http(
   method: string,
   path: string,
   body?: unknown,
+  retried = false,
 ): Promise<Response> {
   if (!BASE_URL) {
     throw new ApiError(
@@ -374,11 +421,16 @@ async function http(
     );
   }
 
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
+
   const hasBody = body !== undefined;
+  let response: Response;
   try {
-    return await fetch(`${BASE_URL}${path}`, {
+    response = await fetch(`${BASE_URL}${path}`, {
       method,
-      headers: hasBody ? { "Content-Type": "application/json" } : undefined,
+      headers: Object.keys(headers).length > 0 ? headers : undefined,
       body: hasBody ? JSON.stringify(body) : undefined,
       credentials: "include",
       cache: "no-store",
@@ -390,6 +442,14 @@ async function http(
       "NETWORK",
     );
   }
+
+  // Expired access token: rotate the session once and replay the request.
+  if (response.status === 401 && accessToken && !retried && !path.startsWith("/api/v1/auth/")) {
+    const rotated = await refreshSession();
+    if (rotated) return http(method, path, body, true);
+  }
+
+  return response;
 }
 
 /** Reads an RFC 9457 problem detail and turns it into an `ApiError`. */
@@ -436,6 +496,165 @@ async function readJson(response: Response): Promise<unknown> {
       "SERVER",
     );
   }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Authentication (FR-05)                                                      */
+/* -------------------------------------------------------------------------- */
+
+export interface SignUpInput {
+  email: string;
+  password: string;
+  /** Optional display name, max 80 characters. */
+  displayName?: string;
+}
+
+/** Creates an account, signs it in and keeps the access token in memory. */
+export async function registerAccount(
+  input: SignUpInput,
+): Promise<AuthSession> {
+  const email = input.email.trim();
+  const password = input.password;
+  const displayName = input.displayName?.trim();
+
+  if (!isEmail(email)) {
+    throw new ApiError("Enter a valid email address.", 400, "INVALID_INPUT");
+  }
+  if (password.length < 8 || password.length > 72) {
+    throw new ApiError(
+      "Passwords must be between 8 and 72 characters.",
+      400,
+      "INVALID_INPUT",
+    );
+  }
+  if (displayName && displayName.length > 80) {
+    throw new ApiError(
+      "Your name must be 80 characters or fewer.",
+      400,
+      "INVALID_INPUT",
+    );
+  }
+
+  const response = await http("POST", "/api/v1/auth/register", {
+    email,
+    password,
+    displayName: displayName || null,
+  });
+
+  if (response.status === 409) {
+    throw await problem(
+      response,
+      "That email is already registered.",
+      "EMAIL_TAKEN",
+    );
+  }
+  if (response.status === 429) {
+    throw await problem(
+      response,
+      "Too many sign-up attempts. Try again in a minute.",
+      "RATE_LIMITED",
+    );
+  }
+  if (!response.ok) {
+    throw await problem(response, "Could not create the account.", "SERVER");
+  }
+
+  return readSession(response);
+}
+
+/** Signs in with email and password. */
+export async function loginAccount(
+  email: string,
+  password: string,
+): Promise<AuthSession> {
+  const trimmed = email.trim();
+  if (!isEmail(trimmed)) {
+    throw new ApiError("Enter a valid email address.", 400, "INVALID_INPUT");
+  }
+  if (!password) {
+    throw new ApiError("Enter your password.", 400, "INVALID_INPUT");
+  }
+
+  const response = await http("POST", "/api/v1/auth/login", {
+    email: trimmed,
+    password,
+  });
+
+  if (response.status === 401) {
+    throw await problem(
+      response,
+      "That email and password don't match.",
+      "INVALID_CREDENTIALS",
+    );
+  }
+  if (response.status === 429) {
+    throw await problem(
+      response,
+      "Too many sign-in attempts. Try again in a minute.",
+      "RATE_LIMITED",
+    );
+  }
+  if (!response.ok) {
+    throw await problem(response, "Could not sign in.", "SERVER");
+  }
+
+  return readSession(response);
+}
+
+/**
+ * Exchanges the `HttpOnly` refresh cookie for a fresh access token. This is
+ * how a page reload recovers the session, since nothing is kept in storage.
+ *
+ * Concurrent callers share one request: React StrictMode double-invokes the
+ * mount effect in development, and two rotations in a row would trip the
+ * backend's refresh-token reuse detection.
+ *
+ * Returns `null` when there is no usable session — an ordinary state, not an
+ * error.
+ */
+let refreshInFlight: Promise<AuthSession | null> | null = null;
+
+export function refreshSession(): Promise<AuthSession | null> {
+  if (refreshInFlight === null) {
+    refreshInFlight = performRefresh().finally(() => {
+      refreshInFlight = null;
+    });
+  }
+  return refreshInFlight;
+}
+
+async function performRefresh(): Promise<AuthSession | null> {
+  try {
+    const response = await http("POST", "/api/v1/auth/refresh");
+    if (!response.ok) {
+      accessToken = null;
+      return null;
+    }
+    return await readSession(response);
+  } catch {
+    accessToken = null;
+    return null;
+  }
+}
+
+/** Revokes the refresh session server-side and clears the local token. */
+export async function logoutAccount(): Promise<void> {
+  try {
+    await http("POST", "/api/v1/auth/logout");
+  } catch {
+    /* the local session ends either way */
+  }
+  accessToken = null;
+}
+
+async function readSession(response: Response): Promise<AuthSession> {
+  const session = (await readJson(response)) as AuthSession;
+  accessToken = session.accessToken ?? null;
+  return session;
+}
+
+function isEmail(value: string): boolean {
+  return value.length <= 320 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
 /* -------------------------------------------------------------------------- */

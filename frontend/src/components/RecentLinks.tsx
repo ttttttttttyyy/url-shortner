@@ -69,11 +69,11 @@ export default function RecentLinks() {
           <p className="text-sm text-muted">
             {isLoading
               ? "Loading…"
-              : needsAuth
-                ? "Sign in to see your links"
-                : links.length === 0
-                  ? "Nothing to show yet"
-                  : `${links.length} link${links.length === 1 ? "" : "s"}`}
+              : links.length > 0
+                ? `${links.length} link${links.length === 1 ? "" : "s"}`
+                : needsAuth
+                  ? "Sign in to see your links"
+                  : "Nothing to show yet"}
           </p>
         </div>
       </div>
@@ -110,7 +110,7 @@ export default function RecentLinks() {
       )}
 
       {/* --------------------------- sign-in required -------------------- */}
-      {!isLoading && !loadError && needsAuth && (
+      {!isLoading && !loadError && needsAuth && links.length === 0 && (
         <div className="mt-6 rounded-2xl border border-dashed border-hairline bg-white/[0.02] p-10 text-center">
           <span className="mx-auto grid size-11 place-items-center rounded-xl bg-brand/15 text-brand-soft">
             <Link2 className="size-5" />
@@ -141,7 +141,7 @@ export default function RecentLinks() {
       )}
 
       {/* ---------------------------------- list -------------------------- */}
-      {!isLoading && !loadError && !needsAuth && links.length > 0 && (
+      {!isLoading && !loadError && links.length > 0 && (
         <ul className="mt-6 space-y-3">
           <AnimatePresence initial={false} mode="popLayout">
             {links.map((link) => {

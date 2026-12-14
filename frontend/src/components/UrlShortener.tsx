@@ -10,6 +10,7 @@ import {
   Copy,
   Link2,
   Loader2,
+  Lock,
   Search,
   TrendingUp,
 } from "lucide-react";
@@ -28,6 +29,7 @@ import {
   type ShortenedLink,
 } from "@/services/api";
 import { useLinks } from "@/components/LinkStore";
+import { useAuth } from "@/components/AuthProvider";
 import QrCodeDialog from "@/components/QrCodeDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -41,6 +43,7 @@ const ALIAS_HINT = "3–32 chars · a–z, 0–9, -";
 export default function UrlShortener() {
   const reduceMotion = useReducedMotion();
   const { add, links } = useLinks();
+  const { status: authStatus, user, openAuth, openUpgrade } = useAuth();
 
   const [tab, setTab] = React.useState("shorten");
 
@@ -71,6 +74,36 @@ export default function UrlShortener() {
     return null;
   };
 
+  /* --------------------------- gated controls --------------------------- */
+
+  /**
+   * Custom aliases need an account first and then the PAID tier — the backend
+   * rejects them with a 403 otherwise. Clicking the field asks for whichever
+   * of the two is missing instead of letting a doomed request go out.
+   */
+  const canUseAlias = authStatus === "authenticated" && user?.planTier === "PAID";
+
+  const aliasGate: "signin" | "plan" | null = canUseAlias
+    ? null
+    : authStatus === "loading"
+      ? null
+      : authStatus === "authenticated"
+        ? "plan"
+        : "signin";
+
+  const openAliasGate = () => {
+    if (aliasGate === "signin") openAuth("signin", "alias");
+    else if (aliasGate === "plan") openUpgrade("alias");
+  };
+
+  const aliasHint =
+    aliasError ??
+    (aliasGate === "signin"
+      ? "Sign in to put your own name in the link."
+      : aliasGate === "plan"
+        ? "Custom aliases are a paid feature — choose your tier."
+        : ALIAS_HINT);
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (phase === "loading") return;
@@ -86,7 +119,7 @@ export default function UrlShortener() {
       return;
     }
 
-    const aliasProblem = validateAlias(alias);
+    const aliasProblem = canUseAlias ? validateAlias(alias) : null;
     if (aliasProblem) {
       setAliasError(aliasProblem);
       return;
@@ -99,7 +132,7 @@ export default function UrlShortener() {
     try {
       const link = await shortenUrl({
         url: normalized,
-        alias: alias.trim() || undefined,
+        alias: canUseAlias ? alias.trim() || undefined : undefined,
       });
       setResult(link);
       add(link);
@@ -322,8 +355,21 @@ export default function UrlShortener() {
                         setAlias(event.target.value);
                         if (aliasError) setAliasError(null);
                       }}
-                      onBlur={(event) => setAliasError(validateAlias(event.target.value))}
-                      placeholder="custom-alias (optional)"
+                      onBlur={(event) => {
+                        if (canUseAlias) {
+                          setAliasError(validateAlias(event.target.value));
+                        }
+                      }}
+                      onClick={openAliasGate}
+                      readOnly={!canUseAlias}
+                      aria-readonly={!canUseAlias}
+                      placeholder={
+                        aliasGate === "signin"
+                          ? "sign in to use your own name"
+                          : aliasGate === "plan"
+                            ? "paid plan required"
+                            : "custom-alias (optional)"
+                      }
                       aria-label="Custom alias (optional)"
                       aria-invalid={Boolean(aliasError)}
                       aria-describedby={aliasError ? "alias-error" : "alias-hint"}
@@ -335,6 +381,7 @@ export default function UrlShortener() {
                         "h-12 min-w-0 flex-1 rounded-r-xl bg-transparent px-3.5 text-[15px] text-paper",
                         "placeholder:text-muted/70 focus:outline-none disabled:opacity-50",
                         aliasError && "placeholder:text-rose-200/60",
+                        !canUseAlias && "cursor-pointer",
                       )}
                     />
                   </div>
@@ -368,7 +415,7 @@ export default function UrlShortener() {
                     aliasError ? "text-rose-300" : "text-muted/70",
                   )}
                 >
-                  {aliasError ?? ALIAS_HINT}
+                  {aliasHint}
                 </p>
 
                 <span className="sr-only" aria-live="polite">
@@ -381,7 +428,19 @@ export default function UrlShortener() {
 
         {/* ---------------------------- Track tab -------------------------- */}
         <TabsContent value="track" className="mt-4">
-          <form onSubmit={handleTrack} noValidate>
+          {/* Listing links is a bearer-protected endpoint, so a signed-out
+              visitor gets the explanation instead of a lookup box. */}
+          {authStatus !== "authenticated" && (
+            <TrackGate
+              loading={authStatus === "loading"}
+              onSignIn={() => openAuth("signin", "track")}
+            />
+          )}
+          <form
+            onSubmit={handleTrack}
+            noValidate
+            hidden={authStatus !== "authenticated"}
+          >
             <div className="flex flex-col gap-3 sm:flex-row">
               <div className="relative flex-1">
                 <Search
@@ -497,8 +556,7 @@ export default function UrlShortener() {
 
                   {stats.rangeDays === 0 && (
                     <p className="mt-3 text-[12px] text-muted/80">
-                      Click analytics need a signed-in account — they will fill
-                      in here as soon as sign-in lands.
+                      Click analytics aren&apos;t available for this link yet.
                     </p>
                   )}
                 </motion.div>
@@ -507,6 +565,37 @@ export default function UrlShortener() {
           </form>
         </TabsContent>
       </Tabs>
+    </div>
+  );
+}
+
+/** Signed-out wall shown instead of the lookup form. */
+function TrackGate({
+  loading,
+  onSignIn,
+}: {
+  loading: boolean;
+  onSignIn: () => void;
+}) {
+  return (
+    <div className="rounded-2xl border border-dashed border-hairline bg-white/[0.02] p-8 text-center">
+      <span className="mx-auto grid size-11 place-items-center rounded-xl bg-brand/15 text-brand-soft">
+        <Lock className="size-5" aria-hidden="true" />
+      </span>
+      <p className="mt-4 text-sm font-medium text-paper">
+        {loading ? "Checking your session…" : "Sign in to track your links"}
+      </p>
+      {!loading && (
+        <>
+          <p className="mx-auto mt-1.5 max-w-md text-[13px] text-muted">
+            The backend only lists a signed-in user&apos;s links, so a lookup
+            needs an account. Nothing about your links is kept in this browser.
+          </p>
+          <Button variant="gradient" className="mt-5" onClick={onSignIn}>
+            Sign in
+          </Button>
+        </>
+      )}
     </div>
   );
 }

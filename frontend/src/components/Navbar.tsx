@@ -6,6 +6,8 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Menu, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/components/AuthProvider";
+import type { UserProfile } from "@/services/api";
 import { cn } from "@/lib/utils";
 
 interface NavItem {
@@ -49,10 +51,20 @@ export function BrandMark({ className }: { className?: string }) {
   );
 }
 
+/** Monogram for the signed-in chip: name initials, falling back to the email. */
+function initialsOf(user: UserProfile): string {
+  const source = user.displayName?.trim() || user.email;
+  const parts = source.split(/[\s@._-]+/).filter(Boolean);
+  const first = parts[0]?.[0] ?? "?";
+  const second = parts[1]?.[0];
+  return second ? `${first}${second}`.toUpperCase() : first.toUpperCase();
+}
+
 export default function Navbar() {
   const [scrolled, setScrolled] = React.useState(false);
   const [open, setOpen] = React.useState(false);
   const reduceMotion = useReducedMotion();
+  const { status, user, openAuth, signOut } = useAuth();
 
   React.useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
@@ -108,13 +120,45 @@ export default function Navbar() {
         </ul>
 
         {/* Desktop actions */}
-        <div className="hidden items-center gap-2 lg:flex">
-          <Button variant="ghost" size="sm" asChild>
-            <Link href="#home">Log in</Link>
-          </Button>
-          <Button size="sm" asChild>
-            <Link href="#shorten">Sign up</Link>
-          </Button>
+        <div className="hidden min-h-9 items-center gap-2 lg:flex">
+          {status === "authenticated" && user ? (
+            <>
+              <span
+                title={user.email}
+                className="flex max-w-[14rem] items-center gap-2 rounded-full border border-hairline bg-white/[0.04] py-1 pl-1 pr-3.5"
+              >
+                <span
+                  aria-hidden="true"
+                  className="grid size-7 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#C084FC] to-[#6D28D9] text-[11px] font-semibold text-white"
+                >
+                  {initialsOf(user)}
+                </span>
+                <span className="truncate text-[13px] font-medium text-paper">
+                  {user.displayName || user.email}
+                </span>
+              </span>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => void signOut()}
+              >
+                Sign out
+              </Button>
+            </>
+          ) : status === "anonymous" ? (
+            <>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => openAuth("signin")}
+              >
+                Log in
+              </Button>
+              <Button size="sm" onClick={() => openAuth("signup")}>
+                Sign up
+              </Button>
+            </>
+          ) : null}
         </div>
 
         {/* Mobile toggle */}
@@ -161,17 +205,48 @@ export default function Navbar() {
                 ))}
               </ul>
 
-              <div className="mt-5 flex gap-3 border-t border-hairline pt-5">
-                <Button variant="outline" className="flex-1" asChild>
-                  <Link href="#home" onClick={() => setOpen(false)}>
-                    Log in
-                  </Link>
-                </Button>
-                <Button className="flex-1" asChild>
-                  <Link href="#shorten" onClick={() => setOpen(false)}>
-                    Sign up
-                  </Link>
-                </Button>
+              <div className="mt-5 flex items-center gap-3 border-t border-hairline pt-5">
+                {status === "authenticated" && user ? (
+                  <>
+                    <span
+                      title={user.email}
+                      className="min-w-0 flex-1 truncate text-sm text-muted"
+                    >
+                      {user.displayName || user.email}
+                    </span>
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setOpen(false);
+                        void signOut();
+                      }}
+                    >
+                      Sign out
+                    </Button>
+                  </>
+                ) : status === "anonymous" ? (
+                  <>
+                    <Button
+                      variant="outline"
+                      className="flex-1"
+                      onClick={() => {
+                        setOpen(false);
+                        openAuth("signin");
+                      }}
+                    >
+                      Log in
+                    </Button>
+                    <Button
+                      className="flex-1"
+                      onClick={() => {
+                        setOpen(false);
+                        openAuth("signup");
+                      }}
+                    >
+                      Sign up
+                    </Button>
+                  </>
+                ) : null}
               </div>
             </div>
           </motion.div>
