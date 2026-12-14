@@ -8,12 +8,22 @@
  *
  * The backend is a Spring Boot service:
  *
- *     POST   /api/v1/links                    create a short link   (public)
- *     GET    /api/v1/links                    list the caller's links
- *     PATCH  /api/v1/links/{linkId}           update a link
- *     DELETE /api/v1/links/{linkId}           soft-delete a link
- *     GET    /api/v1/links/{linkId}/analytics basic click analytics
- *     GET    /{shortCode}                     public redirect
+ *     POST   /api/v1/links                       create a short link   (public)
+ *     GET    /api/v1/links                       list + summary (dashboard)
+ *     PATCH  /api/v1/links/{linkId}              update a link
+ *     DELETE /api/v1/links/{linkId}              soft-delete a link
+ *     GET    /api/v1/links/{id}/analytics        daily click series
+ *     GET    /api/v1/links/{id}/analytics/advanced  breakdowns (paid only)
+ *     GET    /{shortCode}                        public redirect
+ *
+ *     GET    /api/v1/auth/me                     the signed-in profile
+ *     PATCH  /api/v1/auth/me                     profile update  (not wired yet)
+ *     POST   /api/v1/auth/change-password        password change (not wired yet)
+ *
+ * The two account routes do not exist in the backend yet — `AuthController`
+ * maps only register / login / refresh / logout / me. They are called for
+ * real anyway and the server's own `405` / `404` is what the UI reports, so a
+ * save never looks successful when nothing was written.
  *
  * The contract with the UI is deliberately thin: **fetch the backend, use its
  * response, change nothing.** No client-side store, no seeded rows, no field
@@ -47,12 +57,77 @@ export interface ShortenedLink {
   createdAt: string;
   expiresAt?: string | null;
   effectiveStatus?: string;
+  /** Stored row status: `ACTIVE` | `DISABLED` | `BLOCKED`. */
+  status?: string;
+  /** `true` when the owner chose the short code — a paid feature. */
+  customAlias?: boolean;
+  updatedAt?: string;
 }
 
 export interface ShortenRequest {
   url: string;
   /** Optional vanity slug, lowercase `a-z 0-9 -`. */
   alias?: string;
+}
+
+/**
+ * `summary` of `GET /api/v1/links`: account-wide counts over every
+ * non-deleted link. The backend deliberately ships no click totals here —
+ * clicks come from the per-link analytics endpoint instead.
+ */
+export interface UsageSummary {
+  totalLinks: number;
+  activeLinks: number;
+  disabledLinks: number;
+  blockedLinks: number;
+  expiredLinks: number;
+  customAliases: number;
+  createdLast30Days: number;
+  maxLinks: number;
+}
+
+/** `GET /api/v1/links`, verbatim. */
+export interface LinkDashboard {
+  items: ShortenedLink[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  summary: UsageSummary;
+}
+
+/** One UTC day of `GET /api/v1/links/{linkId}/analytics`. */
+export interface DailyClicks {
+  day: string;
+  clicks: number;
+  uniqueClicks: number;
+}
+
+/** `GET /api/v1/links/{linkId}/analytics`, verbatim. */
+export interface LinkAnalytics {
+  linkId: number;
+  totalClicks: number;
+  uniqueClicks: number;
+  rangeDays: number;
+  /** Length of the unique-visitor window, in seconds. */
+  uniqueWindowSeconds: number;
+  series: DailyClicks[];
+}
+
+export interface BreakdownEntry {
+  value: string;
+  clicks: number;
+}
+
+/** `GET /api/v1/links/{linkId}/analytics/advanced` — paid plans only. */
+export interface AdvancedAnalytics {
+  linkId: number;
+  rangeDays: number;
+  countries: BreakdownEntry[];
+  devices: BreakdownEntry[];
+  operatingSystems: BreakdownEntry[];
+  browsers: BreakdownEntry[];
+  referrers: BreakdownEntry[];
 }
 
 /** Result of a lookup performed from the "Track & Manage" tab. */
@@ -100,6 +175,7 @@ export type ApiErrorCode =
   | "AUTH_REQUIRED"
   | "INVALID_CREDENTIALS"
   | "EMAIL_TAKEN"
+  | "PLAN_REQUIRED"
   | "RATE_LIMITED"
   | "SERVER"
   | "NETWORK";
@@ -444,7 +520,18 @@ async function http(
   }
 
   // Expired access token: rotate the session once and replay the request.
-  if (response.status === 401 && accessToken && !retried && !path.startsWith("/api/v1/auth/")) {
+  // The credential routes are excluded because they are the ones that can
+  // legitimately answer 401 — replaying them would loop or mask a bad password.
+  const CREDENTIAL_ROUTES = [
+    "/api/v1/auth/refresh",
+    "/api/v1/auth/login",
+    "/api/v1/auth/register",
+    "/api/v1/auth/logout",
+  ];
+  const isCredentialRoute = CREDENTIAL_ROUTES.some((route) =>
+    path.startsWith(route),
+  );
+  if (response.status === 401 && accessToken && !retried && !isCredentialRoute) {
     const rotated = await refreshSession();
     if (rotated) return http(method, path, body, true);
   }
@@ -496,6 +583,42 @@ async function readJson(response: Response): Promise<unknown> {
       "SERVER",
     );
   }
+}
+
+/**
+ * Reports an account endpoint the backend has not implemented yet.
+ *
+ * Today `PATCH /api/v1/auth/me` answers `405 Method Not Allowed` (only `GET`
+ * is mapped) and `POST /api/v1/auth/change-password` answers `404 Not Found`.
+ * Both come back as `{"timestamp","status","error","path"}` — a shape with no
+ * `detail`, which `problem()` would therefore miss — so the status word is
+ * read from `error` here. Nothing was saved, and the copy says so instead of
+ * letting the form look like it worked.
+ */
+async function endpointMissing(
+  response: Response,
+  route: string,
+  subject: string,
+): Promise<ApiError> {
+  let reason = "";
+  try {
+    const body = (await response.json()) as {
+      detail?: string;
+      message?: string;
+      error?: string;
+    };
+    reason = body.detail ?? body.message ?? body.error ?? "";
+  } catch {
+    /* fall through to the bare status code */
+  }
+
+  return new ApiError(
+    `${subject} aren't available yet — ${route} answered ${response.status}${
+      reason ? ` ${reason}` : ""
+    }. Nothing was changed.`,
+    response.status,
+    "SERVER",
+  );
 }
 
 /* -------------------------------------------------------------------------- */
@@ -647,6 +770,147 @@ export async function logoutAccount(): Promise<void> {
   accessToken = null;
 }
 
+/* -------------------------------------------------------------------------- */
+/* Account settings                                                            */
+/* -------------------------------------------------------------------------- */
+
+export interface ProfileUpdate {
+  email?: string;
+  displayName?: string;
+}
+
+/**
+ * Saves profile changes.
+ *
+ * The backend does not expose this yet: `AuthController` maps only `GET`
+ * `/api/v1/auth/me`, so a real `PATCH` is sent and answered with `405`. That
+ * answer is what the form shows — a save is never reported as successful when
+ * nothing was written.
+ *
+ * @throws {ApiError} INVALID_INPUT | EMAIL_TAKEN | AUTH_REQUIRED | SERVER
+ */
+export async function updateProfile(
+  input: ProfileUpdate,
+): Promise<UserProfile> {
+  const email = input.email?.trim();
+  const displayName = input.displayName?.trim();
+
+  if (email !== undefined && email !== "" && !isEmail(email)) {
+    throw new ApiError("Enter a valid email address.", 400, "INVALID_INPUT");
+  }
+  if (displayName !== undefined && displayName.length > 80) {
+    throw new ApiError(
+      "Your name must be 80 characters or fewer.",
+      400,
+      "INVALID_INPUT",
+    );
+  }
+
+  const response = await http("PATCH", "/api/v1/auth/me", {
+    email: email || null,
+    displayName: displayName || null,
+  });
+
+  if (response.status === 404 || response.status === 405) {
+    throw await endpointMissing(
+      response,
+      "PATCH /api/v1/auth/me",
+      "Profile changes",
+    );
+  }
+  if (response.status === 401) {
+    throw await problem(
+      response,
+      "Sign in to change your profile.",
+      "AUTH_REQUIRED",
+    );
+  }
+  if (response.status === 409) {
+    throw await problem(response, "That email is already registered.", "EMAIL_TAKEN");
+  }
+  if (response.status === 400 || response.status === 422) {
+    throw await problem(
+      response,
+      "That profile change is not valid.",
+      "INVALID_INPUT",
+    );
+  }
+  if (!response.ok) {
+    throw await problem(response, "Your profile could not be updated.", "SERVER");
+  }
+
+  return (await readJson(response)) as UserProfile;
+}
+
+/**
+ * Changes the account password.
+ *
+ * `POST /api/v1/auth/change-password` does not exist yet, so the backend
+ * answers `404` and that answer is surfaced verbatim rather than swallowed.
+ *
+ * @throws {ApiError} INVALID_INPUT | AUTH_REQUIRED | INVALID_CREDENTIALS |
+ *                    SERVER
+ */
+export async function changePassword(
+  currentPassword: string,
+  newPassword: string,
+): Promise<void> {
+  if (!currentPassword) {
+    throw new ApiError("Enter your current password.", 400, "INVALID_INPUT");
+  }
+  if (newPassword.length < 8 || newPassword.length > 72) {
+    throw new ApiError(
+      "Passwords must be between 8 and 72 characters.",
+      400,
+      "INVALID_INPUT",
+    );
+  }
+  if (newPassword === currentPassword) {
+    throw new ApiError(
+      "Choose a password that is different from your current one.",
+      400,
+      "INVALID_INPUT",
+    );
+  }
+
+  const response = await http("POST", "/api/v1/auth/change-password", {
+    currentPassword,
+    newPassword,
+  });
+
+  if (response.status === 404 || response.status === 405) {
+    throw await endpointMissing(
+      response,
+      "POST /api/v1/auth/change-password",
+      "Password changes",
+    );
+  }
+  if (response.status === 401) {
+    throw await problem(
+      response,
+      "Sign in to change your password.",
+      "AUTH_REQUIRED",
+    );
+  }
+  if (response.status === 403) {
+    throw await problem(
+      response,
+      "That is not your current password.",
+      "INVALID_CREDENTIALS",
+    );
+  }
+  if (response.status === 400 || response.status === 422) {
+    throw await problem(
+      response,
+      "That password change is not valid.",
+      "INVALID_INPUT",
+    );
+  }
+  if (!response.ok) {
+    throw await problem(response, "Your password could not be changed.", "SERVER");
+  }
+}
+
 async function readSession(response: Response): Promise<AuthSession> {
   const session = (await readJson(response)) as AuthSession;
   accessToken = session.accessToken ?? null;
@@ -689,4 +953,97 @@ async function withAnalytics(link: ShortenedLink): Promise<LinkStats> {
   } catch {
     return { link, clicks: null, uniqueClicks: null, rangeDays: 0 };
   }
+}
+
+/** Rows per page on `/dashboard`. */
+export const DASHBOARD_PAGE_SIZE = 20;
+
+/** Reporting windows offered by the dashboard range picker. */
+export const ANALYTICS_RANGES = [7, 30, 90, 365] as const;
+
+/**
+ * The signed-in account's dashboard: its rows plus the account-wide summary.
+ *
+ * @throws {ApiError} AUTH_REQUIRED | SERVER | NETWORK
+ */
+export async function fetchDashboard(
+  size = DASHBOARD_PAGE_SIZE,
+): Promise<LinkDashboard> {
+  const response = await http("GET", `/api/v1/links?page=0&size=${size}`);
+  if (response.status === 401) {
+    throw await problem(
+      response,
+      "Sign in to open your dashboard.",
+      "AUTH_REQUIRED",
+    );
+  }
+  if (!response.ok) {
+    throw await problem(response, "Could not load your dashboard.");
+  }
+
+  return (await readJson(response)) as LinkDashboard;
+}
+
+/**
+ * The daily click series for one owned link (FR-09).
+ *
+ * @throws {ApiError} AUTH_REQUIRED | NOT_FOUND | SERVER | NETWORK
+ */
+export async function fetchLinkAnalytics(
+  linkId: number,
+  days: number,
+): Promise<LinkAnalytics> {
+  const response = await http(
+    "GET",
+    `/api/v1/links/${linkId}/analytics?days=${days}`,
+  );
+  if (response.status === 401) {
+    throw await problem(
+      response,
+      "Sign in to see click analytics.",
+      "AUTH_REQUIRED",
+    );
+  }
+  if (!response.ok) {
+    throw await problem(response, "Could not load analytics for that link.");
+  }
+
+  return (await readJson(response)) as LinkAnalytics;
+}
+
+/**
+ * Country / device / OS / browser / referrer breakdowns (FR-10).
+ *
+ * The backend answers `403` unless the caller holds the paid tier, and that
+ * answer is surfaced instead of being replaced by empty tables.
+ *
+ * @throws {ApiError} PLAN_REQUIRED | AUTH_REQUIRED | SERVER | NETWORK
+ */
+export async function fetchAdvancedAnalytics(
+  linkId: number,
+  days: number,
+): Promise<AdvancedAnalytics> {
+  const response = await http(
+    "GET",
+    `/api/v1/links/${linkId}/analytics/advanced?days=${days}`,
+  );
+  if (response.status === 403) {
+    throw await problem(
+      response,
+      "Advanced analytics requires the paid plan.",
+      "PLAN_REQUIRED",
+    );
+  }
+  if (response.status === 401) {
+    throw await problem(
+      response,
+      "Sign in to see click analytics.",
+      "AUTH_REQUIRED",
+    );
+  }
+  if (!response.ok) {
+    throw await problem(response, "Could not load the advanced breakdowns.");
+  }
+
+  return (await readJson(response)) as AdvancedAnalytics;
 }

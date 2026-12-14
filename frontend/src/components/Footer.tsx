@@ -8,30 +8,35 @@ interface FooterColumn {
   links: { label: string; href: string }[];
 }
 
+/**
+ * Anchor links are written as `/#section` so they resolve from any route —
+ * the footer is rendered on `/dashboard` too, where a bare `#section` would
+ * have nothing to scroll to.
+ */
 const COLUMNS: FooterColumn[] = [
   {
     title: "Product",
     links: [
-      { label: "Shortener", href: "#shorten" },
-      { label: "Features", href: "#features" },
-      { label: "Analytics", href: "#analytics" },
-      { label: "QR codes", href: "#features" },
+      { label: "Shortener", href: "/#shorten" },
+      { label: "Features", href: "/#features" },
+      { label: "Analytics", href: "/#analytics" },
+      { label: "QR codes", href: "/#features" },
     ],
   },
   {
     title: "Company",
     links: [
-      { label: "About", href: "#about" },
-      { label: "Changelog", href: "#about" },
-      { label: "Contact", href: "#about" },
+      { label: "About", href: "/#about" },
+      { label: "Changelog", href: "/#about" },
+      { label: "Contact", href: "/#about" },
     ],
   },
   {
     title: "Legal",
     links: [
-      { label: "Privacy", href: "#about" },
-      { label: "Terms", href: "#about" },
-      { label: "Acceptable use", href: "#about" },
+      { label: "Privacy", href: "/#about" },
+      { label: "Terms", href: "/#about" },
+      { label: "Acceptable use", href: "/#about" },
     ],
   },
 ];

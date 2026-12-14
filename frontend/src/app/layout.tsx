@@ -1,5 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
+import { MotionConfig } from "framer-motion";
+
+import { AuthProvider } from "@/components/AuthProvider";
 
 import "./globals.css";
 
@@ -44,7 +47,18 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={inter.variable}>
-      <body className="antialiased">{children}</body>
+      <body className="antialiased">
+        {/* `reducedMotion="user"` makes every Framer Motion animation honour
+            the OS-level "reduce motion" setting; CSS animations are handled
+            in globals.css by the same media query.
+
+            Auth is mounted here rather than per page so the home and
+            dashboard routes share one recovered session instead of each
+            calling `/auth/refresh` on mount. */}
+        <MotionConfig reducedMotion="user">
+          <AuthProvider>{children}</AuthProvider>
+        </MotionConfig>
+      </body>
     </html>
   );
 }

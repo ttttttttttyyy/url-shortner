@@ -17,6 +17,8 @@ import { cn } from "@/lib/utils";
 
 const REASON_COPY: Record<string, string> = {
   alias: "Custom aliases are a paid feature — pick a tier to put your own name in a short link.",
+  analytics:
+    "Country, device and referrer breakdowns are a paid feature — pick a tier to unlock them.",
 };
 
 const PAID_FEATURES = [

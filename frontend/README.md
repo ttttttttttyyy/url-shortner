@@ -46,8 +46,10 @@ npm run build    # also runs the TypeScript check
 frontend/
 ├── src/
 │   ├── app/
-│   │   ├── layout.tsx          # fonts, metadata, viewport
-│   │   ├── page.tsx            # composition + MotionConfig + Auth + LinkStore
+│   │   ├── layout.tsx          # fonts, metadata, viewport, MotionConfig + Auth
+│   │   ├── page.tsx            # home composition + LinkStore
+│   │   ├── dashboard/
+│   │   │   └── page.tsx        # /dashboard route
 │   │   └── globals.css         # Tailwind v4 tokens, glass, keyframes
 │   ├── components/
 │   │   ├── Navbar.tsx          # transparent → blurred on scroll, mobile menu
@@ -55,6 +57,9 @@ frontend/
 │   │   ├── UrlShortener.tsx    # glass panel, tabs, validation, success state
 │   │   ├── HeroIllustration.tsx# floating 3D artwork + ambient glow
 │   │   ├── RecentLinks.tsx     # list, copy / QR / delete, empty+error states
+│   │   ├── Dashboard.tsx       # overview, range picker, chart, link list
+│   │   ├── ClickChart.tsx      # SVG daily bars + row sparkline
+│   │   ├── AccountPanel.tsx    # account facts + profile/password forms
 │   │   ├── Features.tsx        # bento grid
 │   │   ├── Footer.tsx
 │   │   ├── QrCodeDialog.tsx    # shared QR modal
@@ -82,12 +87,17 @@ No component calls `fetch`. Every read and write goes through
 | ---------------------- | ------------------------------------------- |
 | `shortenUrl`           | Create a short link                         |
 | `listRecentLinks`      | Recent links, straight from the backend      |
+| `fetchDashboard`       | `GET /links` — rows **plus** the `summary` counters |
+| `fetchLinkAnalytics`   | `GET /links/{id}/analytics?days=N` daily series |
+| `fetchAdvancedAnalytics` | `GET /links/{id}/analytics/advanced` breakdowns (PAID) |
 | `deleteLink`           | Remove a link                               |
 | `trackLink`            | Look up one link for the "Track & Manage" tab |
 | `registerAccount`      | `POST /auth/register`, returns the session   |
 | `loginAccount`         | `POST /auth/login`, returns the session      |
 | `refreshSession`       | Exchange the refresh cookie for an access token |
 | `logoutAccount`        | `POST /auth/logout` and clear the local token |
+| `updateProfile`        | `PATCH /auth/me` — **not wired in the backend yet** |
+| `changePassword`       | `POST /auth/change-password` — **not wired yet** |
 | `normalizeUrl`         | Shared URL validation                       |
 | `isValidAlias`         | Shared alias validation (mirrors FR-08)     |
 | `copyToClipboard`      | Clipboard with a non-secure-origin fallback |
@@ -112,7 +122,8 @@ POST   /api/v1/links                     public (guest, rate limited)
 GET    /api/v1/links                     requires a bearer token
 PATCH  /api/v1/links/{linkId}            requires a bearer token
 DELETE /api/v1/links/{linkId}            requires a bearer token
-GET    /api/v1/links/{linkId}/analytics  requires a bearer token
+GET    /api/v1/links/{linkId}/analytics  requires a bearer token, ?days=1..365
+GET    /api/v1/links/{linkId}/analytics/advanced   403 unless planTier == PAID
 GET    /{shortCode}                      public redirect
 
 POST   /api/v1/auth/register             public
@@ -120,7 +131,27 @@ POST   /api/v1/auth/login                public
 POST   /api/v1/auth/refresh              public, reads the HttpOnly cookie
 POST   /api/v1/auth/logout               public, reads the HttpOnly cookie
 GET    /api/v1/auth/me                   requires a bearer token
+
+PATCH  /api/v1/auth/me                   NOT IMPLEMENTED YET → 405
+POST   /api/v1/auth/change-password      NOT IMPLEMENTED YET → 404
 ```
+
+### The two account routes do not exist yet
+
+`AuthController` maps only `register`, `login`, `refresh`, `logout` and `me`.
+There is no profile or password update endpoint, and no FR in the spec plans
+one. The dashboard's account forms call them anyway, for real:
+
+- `PATCH /api/v1/auth/me` is answered `405 Method Not Allowed`
+  (`{"timestamp","status":"error","path"}` — a shape with no `detail`, so
+  `endpointMissing()` reads the status word from `error`).
+- `POST /api/v1/auth/change-password` is answered `404 Not Found`.
+
+Both messages end with **"Nothing was changed."** and the success banner never
+appears, so a save can never look like it worked when nothing was written.
+When the backend adds the routes, the forms start succeeding with no frontend
+change — the request body is already `{email, displayName}` and
+`{currentPassword, newPassword}`.
 
 ### Fetch, use, change nothing
 
@@ -145,8 +176,13 @@ changes, because creation was always writing to the database.
 
 Failures surface as a typed `ApiError` — `AUTH_REQUIRED`,
 `INVALID_CREDENTIALS`, `EMAIL_TAKEN`, `ALIAS_TAKEN`, `ALIAS_FORBIDDEN` (the
-backend's paid-plan `403`), `RATE_LIMITED`, `INVALID_INPUT`, `INVALID_URL`,
-`NOT_FOUND`, `SERVER`, `NETWORK`.
+backend's paid-plan `403`), `PLAN_REQUIRED` (the advanced-analytics `403`),
+`RATE_LIMITED`, `INVALID_INPUT`, `INVALID_URL`, `NOT_FOUND`, `SERVER`,
+`NETWORK`.
+
+`http()` retries once after rotating the session on `401`, but only for
+non-credential routes — `refresh`, `login`, `register` and `logout` are excluded
+because replaying them would loop or mask a bad password.
 
 ## Accounts
 
@@ -176,6 +212,7 @@ a row would trip the backend's refresh-token reuse detection.
 | Track & Manage tab  | sign-in wall instead of the form    | the real lookup form                       |
 | Delete              | disabled, "Sign in to delete this link" | enabled                                |
 | Recent links        | the `401` note                      | the account's rows                         |
+| `/dashboard`        | sign-in wall instead of any data    | overview, charts and account panel         |
 
 The alias gate exists because the backend hard-requires the `PAID` tier:
 `ShortCodeGenerator.validateCustomAlias` throws `403 Custom aliases require the
@@ -188,6 +225,53 @@ if one ever comes back (`ALIAS_FORBIDDEN`).
 
 The backend exposes no checkout endpoint, so choosing a tier says plainly that
 billing is not connected yet. Nothing pretends the account changed plan.
+
+## Dashboard (`/dashboard`)
+
+`src/components/Dashboard.tsx`, gated exactly like **Track & Manage**: a
+signed-out visitor gets a wall and a pop-up sign-in rather than an empty
+workspace.
+
+**Overview** comes from the `summary` object of `GET /api/v1/links` — six
+counter cards (Active, Expired, Disabled, Blocked, Custom aliases, All-time)
+plus a quota bar built from `totalLinks / maxLinks`. The backend ships no click
+totals here, so clicks are never inferred from these numbers.
+
+**Charts** are one `GET /api/v1/links/{id}/analytics?days=N` per row, fired
+together with `Promise.allSettled` so a single failure degrades that row rather
+than the page. Rate limiting covers link creation and auth only, so the fan-out
+is safe. The window picker offers 7/30/90/365 days (the backend caps at
+`retentionDays`, default 365) and refetches on change.
+
+`ClickChart` is hand-rolled SVG rather than a charting dependency: bars inherit
+the design tokens directly, the growth animation is a plain CSS keyframe, and
+`globals.css` collapses it — including its inline stagger delay — under
+`prefers-reduced-motion`, so bars never sit invisible at `scaleY(0)`. Bucket
+days are formatted in **UTC** to match how the backend buckets them. A window
+with no clicks still draws its real flat baseline instead of a placeholder
+curve.
+
+**Advanced breakdowns** (country / device / OS / browser / referrer) are a
+`403` on the `FREE` tier, so a free account is shown a lock that quotes that
+status — and the browser never fires the doomed request at all, the same rule
+the alias gate follows. `fetchAdvancedAnalytics` maps `403` to `PLAN_REQUIRED`.
+
+**Account** (`AccountPanel`) shows what `/auth/me` returns — email, display
+name, role, plan tier, verification flag, created date — beside two forms. See
+the next section for why saving them reports a failure today.
+
+The body is keyed by `user.id`, so switching accounts remounts it and never
+flashes the previous account's rows while the new one loads.
+
+### Anchors, routes and the shared session
+
+`AuthProvider` and `MotionConfig` moved from `page.tsx` into `layout.tsx`, so
+the home and dashboard routes share one recovered session instead of each
+calling `/auth/refresh` on mount.
+
+Navbar and footer anchors are written as `/#section` (and the navbar prefixes
+`#…` with `/` when it is not on the home page), because a bare `#features`
+has nothing to scroll to from `/dashboard`.
 
 ## Design tokens
 
