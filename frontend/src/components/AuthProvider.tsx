@@ -8,6 +8,7 @@ import {
   refreshSession,
   registerAccount,
   setAccessToken,
+  verifyEmail,
   type AuthSession,
   type SignUpInput,
   type UserProfile,
@@ -18,7 +19,7 @@ import UpgradeModal from "@/components/UpgradeModal";
 /** `loading` = the refresh cookie is still being checked on first paint. */
 export type AuthStatus = "loading" | "authenticated" | "anonymous";
 
-export type AuthMode = "signin" | "signup";
+export type AuthMode = "signin" | "signup" | "forgot";
 
 /** Why the auth dialog was opened, so it can explain itself. */
 export type AuthIntent = "nav" | "alias" | "track" | "links" | "dashboard";
@@ -27,7 +28,10 @@ interface AuthContextValue {
   status: AuthStatus;
   user: UserProfile | null;
   signIn: (email: string, password: string) => Promise<void>;
+  /** Creates the account and sends a code; it does not sign the user in. */
   signUp: (input: SignUpInput) => Promise<void>;
+  /** Exchanges the sign-up code for a session and closes the dialog. */
+  verifySignUp: (email: string, code: string) => Promise<void>;
   signOut: () => Promise<void>;
   /** Adopt a profile the backend just returned, after a successful save. */
   updateUser: (profile: UserProfile) => void;
@@ -107,9 +111,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [adopt],
   );
 
-  const signUp = React.useCallback(
-    async (input: SignUpInput) => {
-      adopt(await registerAccount(input));
+  const signUp = React.useCallback(async (input: SignUpInput) => {
+    await registerAccount(input);
+  }, []);
+
+  const verifySignUp = React.useCallback(
+    async (email: string, code: string) => {
+      adopt(await verifyEmail(email, code));
       setAuthMode(null);
     },
     [adopt],
@@ -143,6 +151,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       user,
       signIn,
       signUp,
+      verifySignUp,
       signOut,
       updateUser,
       authMode,
@@ -158,6 +167,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       user,
       signIn,
       signUp,
+      verifySignUp,
       signOut,
       updateUser,
       authMode,

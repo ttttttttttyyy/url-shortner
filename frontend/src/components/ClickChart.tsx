@@ -6,6 +6,8 @@ interface ClickChartProps {
   days: number;
   /** Inline strip for list rows: bars only, no axes or labels. */
   compact?: boolean;
+  /** `light` for drawing on a white card instead of the dark theme. */
+  tone?: "dark" | "light";
 }
 
 const FRAME = {
@@ -71,7 +73,13 @@ export default function ClickChart({
   series,
   days,
   compact = false,
+  tone = "dark",
 }: ClickChartProps) {
+  const light = tone === "light";
+  const gridStroke = light ? "rgba(23,17,45,0.10)" : "rgba(255,255,255,0.09)";
+  const labelFill = light ? "rgba(91,84,118,0.85)" : "rgba(184,180,199,0.75)";
+  const labelFillAxis = light ? "rgba(91,84,118,0.8)" : "rgba(184,180,199,0.7)";
+  const emptyBar = light ? "rgba(23,17,45,0.10)" : "rgba(255,255,255,0.10)";
   const clicks = series.map((point) => point.clicks);
   /* `peak` is the real maximum (used for the caption); `axis` is the scaled
      ceiling the bars are drawn against. */
@@ -84,7 +92,8 @@ export default function ClickChart({
       ? `No analytics for the last ${days} days`
       : `${total} click${total === 1 ? "" : "s"} across ${series.length} days, peak ${peak}`;
 
-  if (compact) return <Sparkline series={series} max={axis.max} label={summary} />;
+  if (compact)
+    return <Sparkline series={series} max={axis.max} label={summary} tone={tone} />;
 
   const plotX = FRAME.left;
   const plotY = FRAME.top;
@@ -127,7 +136,7 @@ export default function ClickChart({
                   x2={plotX + plotW}
                   y1={y}
                   y2={y}
-                  stroke="rgba(255,255,255,0.09)"
+                  stroke={gridStroke}
                   strokeDasharray={tick === 0 ? undefined : "3 5"}
                 />
                 <text
@@ -135,7 +144,7 @@ export default function ClickChart({
                   y={y}
                   textAnchor="end"
                   dominantBaseline="middle"
-                  fill="rgba(184,180,199,0.75)"
+                  fill={labelFill}
                   fontSize="11"
                 >
                   {tick}
@@ -156,9 +165,7 @@ export default function ClickChart({
                   width={barWidth}
                   height={height}
                   rx={Math.min(2, barWidth / 2)}
-                  fill={
-                    point.clicks > 0 ? "url(#clickBar)" : "rgba(255,255,255,0.10)"
-                  }
+                  fill={point.clicks > 0 ? "url(#clickBar)" : emptyBar}
                   style={{ animationDelay: `${Math.min(index * 6, 420)}ms` }}
                 >
                   <title>{`${dayLabel(point.day)} — ${point.clicks} clicks, ${point.uniqueClicks} unique`}</title>
@@ -177,7 +184,7 @@ export default function ClickChart({
                   x={plotX + index * slot + slot / 2}
                   y={baseline + 18}
                   textAnchor="middle"
-                  fill="rgba(184,180,199,0.7)"
+                  fill={labelFillAxis}
                   fontSize="11"
                 >
                   {dayLabel(series[index].day)}
@@ -187,15 +194,18 @@ export default function ClickChart({
           {/* --------------------------------------------------- gradient */}
           <defs>
             <linearGradient id="clickBar" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#C084FC" />
-              <stop offset="100%" stopColor="#6D28D9" />
+              <stop offset="0%" stopColor="#E879F9" />
+              <stop offset="55%" stopColor="#A855F7" />
+              <stop offset="100%" stopColor="#7C3AED" />
             </linearGradient>
           </defs>
         </svg>
 
         {/* Empty windows say so over the real, flat baseline. */}
         {total === 0 && count > 0 && (
-          <p className="absolute inset-0 grid place-items-center text-center text-[13px] text-muted">
+          <p
+            className={`absolute inset-0 grid place-items-center text-center text-[13px] ${light ? "text-ink/50" : "text-muted"}`}
+          >
             No clicks in the last {days} days
           </p>
         )}
@@ -211,11 +221,14 @@ function Sparkline({
   series,
   max,
   label,
+  tone = "dark",
 }: {
   series: DailyClicks[];
   max: number;
   label: string;
+  tone?: "dark" | "light";
 }) {
+  const light = tone === "light";
   if (series.length === 0) {
     return (
       <span
@@ -244,7 +257,7 @@ function Sparkline({
         x2={SPARK.width}
         y1={baseline}
         y2={baseline}
-        stroke="rgba(255,255,255,0.16)"
+        stroke={light ? "rgba(23,17,45,0.16)" : "rgba(255,255,255,0.16)"}
         strokeWidth="1"
       />
       {series.map((point, index) => {
@@ -259,7 +272,9 @@ function Sparkline({
             y={baseline - height}
             width={barWidth}
             height={height}
-            fill={point.clicks > 0 ? "#A855F7" : "rgba(255,255,255,0.10)"}
+            fill={
+              point.clicks > 0 ? "#A855F7" : light ? "rgba(23,17,45,0.10)" : "rgba(255,255,255,0.10)"
+            }
           >
             <title>{`${dayLabel(point.day)} — ${point.clicks} clicks`}</title>
           </rect>

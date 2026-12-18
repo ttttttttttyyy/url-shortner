@@ -7,12 +7,14 @@ import {
   Loader2,
   Lock,
   Save,
+  ShieldCheck,
   UserRound,
 } from "lucide-react";
 
 import {
   ApiError,
   changePassword,
+  confirmEmailChange,
   formatDate,
   updateProfile,
   type UserProfile,
@@ -21,87 +23,123 @@ import { useAuth } from "@/components/AuthProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { VerificationCodeInput } from "@/components/ui/verification-code-input";
 import { cn } from "@/lib/utils";
 
+/* Pearl-lavender glass styling, shared with the dashboard cards. */
+const LIGHT_CARD =
+  "rounded-2xl border border-white/60 bg-gradient-to-br from-[#F8F2FF]/92 via-[#E9DCFA]/90 to-[#C8AFEA]/85 text-[#211232] shadow-[0_20px_50px_-20px_rgba(124,58,237,0.38),inset_0_1px_0_rgba(255,255,255,0.75)] backdrop-blur-xl backdrop-saturate-150 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_26px_60px_-18px_rgba(168,85,247,0.55),inset_0_1px_0_rgba(255,255,255,0.85)]";
+const LIGHT_LABEL = "text-[#211232]/80";
+const LIGHT_INPUT =
+  "border-purple-300/40 bg-white/70 text-[#211232] placeholder:text-[#8a76ad] hover:border-purple-400/50 focus:border-brand/60 focus:bg-white/90 focus:ring-brand/25";
+const ERROR_BOX =
+  "rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-[13px] leading-relaxed text-rose-700";
+const NOTICE_BOX =
+  "rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-[13px] leading-relaxed text-emerald-700";
+
+function initialsOf(user: UserProfile): string {
+  const source = user.displayName?.trim() || user.email;
+  const parts = source.split(/[\s@]+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? "?") + (parts[1]?.[0] ?? "")).toUpperCase();
+}
+
 /**
- * Account section of the dashboard: what the backend holds, plus the two
- * forms that change it.
- *
- * Both forms submit for real. The backend does not map these routes yet
- * (`AuthController` exposes only register / login / refresh / logout / me), so
- * a save today comes back as `405` / `404` and that reply is what appears —
- * the form never reports a change that was not written.
+ * Account page, modelled on a social profile: a cover + avatar intro card
+ * on the left, and one natural settings card on the right where the profile
+ * and password can be edited inline. All changes still go through the same
+ * backend calls as before.
  */
 export default function AccountPanel({ user }: { user: UserProfile }) {
+  const displayName = user.displayName?.trim() || "Your account";
+
   return (
-    <section
-      id="account"
-      aria-labelledby="account-heading"
-      className="scroll-mt-24"
-    >
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-hairline pb-5">
-        <div>
-          <span className="rounded-full border border-hairline bg-white/[0.05] px-3 py-1 text-[11px] font-medium uppercase tracking-[0.14em] text-muted">
-            Settings
-          </span>
-          <h2
-            id="account-heading"
-            className="mt-3 text-[26px] font-semibold tracking-[-0.025em] text-paper sm:text-[30px]"
-          >
-            Account
-          </h2>
-        </div>
-        <p className="max-w-md text-sm text-muted">
-          Your account as the backend holds it. Saving a change sends it to the
-          server and shows the server&apos;s own reply.
+    <section id="account" aria-labelledby="account-heading" className="scroll-mt-24">
+      <div>
+        <h2
+          id="account-heading"
+          className="text-[22px] font-semibold tracking-[-0.025em] text-white"
+        >
+          Account
+        </h2>
+        <p className="mt-1 text-sm text-white/70">
+          Your profile and security settings, all in one place.
         </p>
       </div>
 
-      {/* ------------------------------------- read-only facts ---------- */}
-      <dl className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <Fact label="Email" value={user.email} />
-        <Fact
-          label="Display name"
-          value={user.displayName?.trim() || "Not set"}
-        />
-        <Fact label="Role" value={user.role} />
-        <Fact label="Plan" value={user.planTier} highlight />
-        <Fact
-          label="Email verified"
-          value={user.emailVerified ? "Verified" : "Not verified"}
-        />
-        <Fact label="Member since" value={formatDate(user.createdAt)} />
-      </dl>
+      <div className="mt-4 grid items-start gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
+        {/* -------------------------------------------------- profile intro */}
+        <div className={cn(LIGHT_CARD, "overflow-hidden")}>
+          <div
+            aria-hidden="true"
+            className="h-20 bg-gradient-to-r from-[#9147ff] via-[#a855f7] to-[#d946ef]"
+          />
+          <div className="px-4 pb-4">
+            <span className="-mt-8 grid size-16 place-items-center rounded-full bg-gradient-to-br from-brand-soft to-glow text-xl font-bold text-white ring-4 ring-white/80">
+              {initialsOf(user)}
+            </span>
 
-      <div className="mt-6 grid gap-4 lg:grid-cols-2">
-        <ProfileForm user={user} />
-        <PasswordForm />
+            <p className="mt-2.5 text-[17px] font-semibold tracking-tight text-[#211232]">
+              {displayName}
+            </p>
+            <p className="break-all text-[13px] text-[#6e5a8c]">{user.email}</p>
+
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              <span
+                className={cn(
+                  "rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide",
+                  user.planTier === "PAID"
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                    : "border-purple-300/50 bg-white/60 text-[#6e5a8c]",
+                )}
+              >
+                {user.planTier} plan
+              </span>
+              {user.emailVerified ? (
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                  <BadgeCheck className="size-3.5" aria-hidden="true" />
+                  Verified
+                </span>
+              ) : (
+                <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
+                  Not verified
+                </span>
+              )}
+            </div>
+
+            <dl className="mt-3 border-t border-purple-300/40">
+              <DetailRow label="Display name" value={user.displayName?.trim() || "Not set"} />
+              <DetailRow label="Email" value={user.email} />
+              {user.pendingEmail && (
+                <DetailRow label="Pending email" value={user.pendingEmail} />
+              )}
+              <DetailRow label="Role" value={user.role} />
+              <DetailRow label="Member since" value={formatDate(user.createdAt)} />
+            </dl>
+
+          </div>
+        </div>
+
+        {/* --------------------------------------------------- settings card */}
+        <div className={cn(LIGHT_CARD, "p-4 hover:translate-y-0 sm:p-5")}>
+          <ProfileForm
+            key={`${user.email}|${user.displayName ?? ""}|${user.pendingEmail ?? ""}`}
+            user={user}
+          />
+
+          <hr className="my-6 border-purple-300/40" />
+
+          <PasswordForm />
+        </div>
       </div>
     </section>
   );
 }
 
-function Fact({
-  label,
-  value,
-  highlight = false,
-}: {
-  label: string;
-  value: string;
-  highlight?: boolean;
-}) {
+function DetailRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-2xl border border-hairline bg-white/[0.03] px-4 py-3.5 backdrop-blur-xl">
-      <dt className="text-[10px] font-medium uppercase tracking-[0.14em] text-muted/60">
-        {label}
-      </dt>
-      <dd
-        className={cn(
-          "mt-1 truncate text-sm font-medium",
-          highlight ? "text-brand-soft" : "text-paper",
-        )}
-        title={value}
-      >
+    <div className="flex items-baseline justify-between gap-4 border-b border-purple-200/50 py-2 last:border-b-0">
+      <dt className="shrink-0 text-[12px] font-medium text-[#7a6896]">{label}</dt>
+      <dd className="min-w-0 truncate text-right text-[13px] font-medium text-[#211232]" title={value}>
         {value}
       </dd>
     </div>
@@ -117,9 +155,15 @@ function ProfileForm({ user }: { user: UserProfile }) {
 
   const [displayName, setDisplayName] = React.useState(user.displayName ?? "");
   const [email, setEmail] = React.useState(user.email);
+  const [pendingEmail, setPendingEmail] = React.useState<string | null>(
+    user.pendingEmail ?? null,
+  );
+  const [code, setCode] = React.useState("");
+  const [codeInvalid, setCodeInvalid] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  const [saved, setSaved] = React.useState(false);
+  const [notice, setNotice] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
+  const [confirming, setConfirming] = React.useState(false);
 
   const dirty =
     displayName.trim() !== (user.displayName ?? "").trim() ||
@@ -130,14 +174,23 @@ function ProfileForm({ user }: { user: UserProfile }) {
     if (submitting || !dirty) return;
 
     setError(null);
-    setSaved(false);
+    setNotice(null);
     setSubmitting(true);
     try {
       /* Only a profile the backend itself returned is adopted, so the navbar
          chip and these fields pick the change up without a reload. */
       const profile = await updateProfile({ email, displayName });
       updateUser(profile);
-      setSaved(true);
+      setDisplayName(profile.displayName ?? "");
+      setEmail(profile.email);
+      setPendingEmail(profile.pendingEmail ?? null);
+      setCode("");
+      setCodeInvalid(false);
+      setNotice(
+        profile.pendingEmail
+          ? `We sent a 6-digit code to ${profile.pendingEmail}. Enter it below to confirm your new email.`
+          : "Profile saved.",
+      );
     } catch (cause) {
       setError(
         cause instanceof ApiError
@@ -149,22 +202,47 @@ function ProfileForm({ user }: { user: UserProfile }) {
     }
   };
 
-  return (
-    <form
-      onSubmit={handleSubmit}
-      noValidate
-      className="rounded-2xl border border-hairline bg-white/[0.03] p-5 backdrop-blur-xl"
-    >
-      <h3 className="flex items-center gap-2 text-sm font-semibold text-paper">
-        <UserRound className="size-4 text-brand-soft" aria-hidden="true" />
-        Profile
-      </h3>
+  const handleConfirm = async () => {
+    if (confirming || !pendingEmail) return;
 
-      <div className="mt-4 grid gap-4">
+    setError(null);
+    setNotice(null);
+    setConfirming(true);
+    try {
+      const profile = await confirmEmailChange(code);
+      updateUser(profile);
+      setEmail(profile.email);
+      setPendingEmail(null);
+      setCode("");
+      setCodeInvalid(false);
+      setNotice("Email confirmed.");
+    } catch (cause) {
+      setCodeInvalid(true);
+      setError(
+        cause instanceof ApiError
+          ? cause.message
+          : "Your email could not be confirmed.",
+      );
+    } finally {
+      setConfirming(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleSubmit} noValidate>
+      <h3 className="flex items-center gap-2 text-[15px] font-semibold text-[#211232]">
+        <UserRound className="size-4 text-brand" aria-hidden="true" />
+        Personal information
+      </h3>
+      <p className="mt-1 text-[13px] text-[#6e5a8c]">
+        Update your name or email — saving a new email sends a confirmation code.
+      </p>
+
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <div className="grid gap-1.5">
-          <Label htmlFor="profile-name">
+          <Label htmlFor="profile-name" className={LIGHT_LABEL}>
             Display name{" "}
-            <span className="font-normal text-muted/70">(optional)</span>
+            <span className="font-normal text-[#7a6896]">(optional)</span>
           </Label>
           <Input
             id="profile-name"
@@ -174,13 +252,16 @@ function ProfileForm({ user }: { user: UserProfile }) {
             value={displayName}
             onChange={(event) => {
               setDisplayName(event.target.value);
-              setSaved(false);
+              setNotice(null);
             }}
+            className={LIGHT_INPUT}
           />
         </div>
 
         <div className="grid gap-1.5">
-          <Label htmlFor="profile-email">Email</Label>
+          <Label htmlFor="profile-email" className={LIGHT_LABEL}>
+            Email
+          </Label>
           <Input
             id="profile-email"
             type="email"
@@ -190,28 +271,60 @@ function ProfileForm({ user }: { user: UserProfile }) {
             value={email}
             onChange={(event) => {
               setEmail(event.target.value);
-              setSaved(false);
+              setNotice(null);
             }}
             required
+            className={LIGHT_INPUT}
           />
         </div>
       </div>
 
+      {pendingEmail && (
+        <div className="mt-4 rounded-2xl border border-purple-300/50 bg-white/50 p-4 backdrop-blur-sm">
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <Label htmlFor="profile-code" className={LIGHT_LABEL}>
+              Code sent to {pendingEmail}
+            </Label>
+            <span className="shrink-0 text-[12px] text-[#7a6896]">
+              You can paste the whole code
+            </span>
+          </div>
+          <VerificationCodeInput
+            id="profile-code"
+            value={code}
+            onChange={(value) => {
+              setCode(value);
+              setCodeInvalid(false);
+              setError(null);
+            }}
+            disabled={confirming}
+            invalid={codeInvalid}
+            tone="light"
+            autoFocus
+            className="mt-2.5 max-w-md"
+          />
+          <Button
+            type="button"
+            variant="default"
+            onClick={() => void handleConfirm()}
+            disabled={confirming || code.length !== 6}
+            className="mt-3"
+          >
+            {confirming && <Loader2 className="size-4 animate-spin" />}
+            Confirm new email
+          </Button>
+        </div>
+      )}
+
       {error && (
-        <p
-          role="alert"
-          className="mt-4 rounded-xl border border-rose-400/30 bg-rose-500/10 px-3.5 py-3 text-[13px] leading-relaxed text-rose-200"
-        >
+        <p role="alert" className={`mt-4 ${ERROR_BOX}`}>
           {error}
         </p>
       )}
 
-      {saved && !error && (
-        <p
-          role="status"
-          className="mt-4 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3.5 py-3 text-[13px] text-emerald-200"
-        >
-          Profile saved.
+      {notice && !error && (
+        <p role="status" className={`mt-4 ${NOTICE_BOX}`}>
+          {notice}
         </p>
       )}
 
@@ -225,8 +338,8 @@ function ProfileForm({ user }: { user: UserProfile }) {
           <Save className="size-4" aria-hidden="true" />
           Save changes
         </Button>
-        {!dirty && (
-          <span className="text-[12px] text-muted/70">Nothing to save yet</span>
+        {!dirty && !pendingEmail && (
+          <span className="text-[12px] text-[#7a6896]">Nothing to save yet</span>
         )}
       </div>
     </form>
@@ -279,19 +392,20 @@ function PasswordForm() {
   };
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      noValidate
-      className="rounded-2xl border border-hairline bg-white/[0.03] p-5 backdrop-blur-xl"
-    >
-      <h3 className="flex items-center gap-2 text-sm font-semibold text-paper">
-        <KeyRound className="size-4 text-brand-soft" aria-hidden="true" />
-        Password
+    <form onSubmit={handleSubmit} noValidate>
+      <h3 className="flex items-center gap-2 text-[15px] font-semibold text-[#211232]">
+        <ShieldCheck className="size-4 text-brand" aria-hidden="true" />
+        Security
       </h3>
+      <p className="mt-1 text-[13px] text-[#6e5a8c]">
+        Change your password to keep your account secure.
+      </p>
 
-      <div className="mt-4 grid gap-4">
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <div className="grid gap-1.5">
-          <Label htmlFor="password-current">Current password</Label>
+          <Label htmlFor="password-current" className={LIGHT_LABEL}>
+            Current password
+          </Label>
           <Input
             id="password-current"
             type="password"
@@ -303,13 +417,16 @@ function PasswordForm() {
               setSaved(false);
             }}
             required
+            className={LIGHT_INPUT}
           />
         </div>
 
         <div className="grid gap-1.5">
           <div className="flex items-baseline justify-between gap-3">
-            <Label htmlFor="password-new">New password</Label>
-            <span className="text-[12px] text-muted/70">8–72 characters</span>
+            <Label htmlFor="password-new" className={LIGHT_LABEL}>
+              New password
+            </Label>
+            <span className="text-[12px] text-[#7a6896]">8–72 characters</span>
           </div>
           <Input
             id="password-new"
@@ -324,11 +441,14 @@ function PasswordForm() {
               setSaved(false);
             }}
             required
+            className={LIGHT_INPUT}
           />
         </div>
 
-        <div className="grid gap-1.5">
-          <Label htmlFor="password-confirm">Confirm new password</Label>
+        <div className="grid gap-1.5 sm:col-span-2 lg:max-w-[calc(50%-0.5rem)]">
+          <Label htmlFor="password-confirm" className={LIGHT_LABEL}>
+            Confirm new password
+          </Label>
           <Input
             id="password-confirm"
             type="password"
@@ -342,15 +462,13 @@ function PasswordForm() {
               setSaved(false);
             }}
             required
+            className={LIGHT_INPUT}
           />
         </div>
       </div>
 
       {error && (
-        <p
-          role="alert"
-          className="mt-4 rounded-xl border border-rose-400/30 bg-rose-500/10 px-3.5 py-3 text-[13px] leading-relaxed text-rose-200"
-        >
+        <p role="alert" className={`mt-4 ${ERROR_BOX}`}>
           {error}
         </p>
       )}
@@ -358,19 +476,23 @@ function PasswordForm() {
       {saved && !error && (
         <p
           role="status"
-          className="mt-4 flex items-start gap-2 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3.5 py-3 text-[13px] text-emerald-200"
+          className={`mt-4 flex items-start gap-2 ${NOTICE_BOX}`}
         >
-          <BadgeCheck className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <BadgeCheck className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-hidden="true" />
           Password changed.
         </p>
       )}
 
-      <div className="mt-4 flex items-center gap-3">
-        <Button type="submit" variant="outline" disabled={!ready}>
+      <div className="mt-5 flex items-center gap-3">
+        <Button type="submit" variant="default" disabled={!ready}>
           {submitting && <Loader2 className="size-4 animate-spin" />}
           <Lock className="size-4" aria-hidden="true" />
           Change password
         </Button>
+        <span className="inline-flex items-center gap-1.5 text-[12px] text-[#7a6896]">
+          <KeyRound className="size-3.5" aria-hidden="true" />
+          Use a unique password
+        </span>
       </div>
     </form>
   );

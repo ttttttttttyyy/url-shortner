@@ -16,14 +16,23 @@
  *     GET    /api/v1/links/{id}/analytics/advanced  breakdowns (paid only)
  *     GET    /{shortCode}                        public redirect
  *
- *     GET    /api/v1/auth/me                     the signed-in profile
- *     PATCH  /api/v1/auth/me                     profile update  (not wired yet)
- *     POST   /api/v1/auth/change-password        password change (not wired yet)
+ *     POST   /api/v1/auth/register               create an account (no session)
+ *     POST   /api/v1/auth/verify-email            exchange email + code for a session
+ *     POST   /api/v1/auth/verify-email/resend     send a fresh verification code
+ *     POST   /api/v1/auth/login                   email + password sign in
+ *     POST   /api/v1/auth/refresh                 rotate the refresh cookie
+ *     POST   /api/v1/auth/logout                  revoke the refresh session
+ *     GET    /api/v1/auth/me                      the signed-in profile
+ *     PATCH  /api/v1/auth/me                      display name / pending email
+ *     POST   /api/v1/auth/verify-email/confirm-change  confirm a pending email
+ *     POST   /api/v1/auth/change-password         password change
+ *     POST   /api/v1/auth/password-reset/request  send a reset code
+ *     POST   /api/v1/auth/password-reset/resend   send another reset code
+ *     POST   /api/v1/auth/password-reset/confirm  set a new password from a code
  *
- * The two account routes do not exist in the backend yet — `AuthController`
- * maps only register / login / refresh / logout / me. They are called for
- * real anyway and the server's own `405` / `404` is what the UI reports, so a
- * save never looks successful when nothing was written.
+ * Registration deliberately stops before a session: the account must first be
+ * verified with the six-digit code the backend sends. Login stays email +
+ * password; the backend does not accept a code there.
  *
  * The contract with the UI is deliberately thin: **fetch the backend, use its
  * response, change nothing.** No client-side store, no seeded rows, no field
@@ -31,9 +40,8 @@
  * over the backend's own DTOs, so what the components render is literally what
  * the service returned.
  *
- * Only creation is public. Every other call can answer `401` until the login
- * feature ships, and that is reported honestly as `AUTH_REQUIRED` rather than
- * papered over.
+ * Auth and link creation are public; account changes need a bearer token.
+ * A `401` is reported honestly as `AUTH_REQUIRED` rather than papered over.
  *
  * Configure the backend with `NEXT_PUBLIC_API_BASE_URL` (see `.env.example`);
  * it defaults to the local dev server on port 10004.
@@ -148,6 +156,8 @@ export interface LinkStats {
 export interface UserProfile {
   id: number;
   email: string;
+  /** New email waiting for a code confirmation; `null` when there is none. */
+  pendingEmail: string | null;
   displayName: string | null;
   role: string;
   /** `GUEST` | `FREE` | `PAID`. Custom aliases need `PAID`. */
@@ -174,6 +184,8 @@ export type ApiErrorCode =
   | "NOT_FOUND"
   | "AUTH_REQUIRED"
   | "INVALID_CREDENTIALS"
+  | "INVALID_CODE"
+  | "INCORRECT_PASSWORD"
   | "EMAIL_TAKEN"
   | "PLAN_REQUIRED"
   | "RATE_LIMITED"
@@ -527,6 +539,8 @@ async function http(
     "/api/v1/auth/login",
     "/api/v1/auth/register",
     "/api/v1/auth/logout",
+    "/api/v1/auth/verify-email",
+    "/api/v1/auth/password-reset",
   ];
   const isCredentialRoute = CREDENTIAL_ROUTES.some((route) =>
     path.startsWith(route),
@@ -585,42 +599,6 @@ async function readJson(response: Response): Promise<unknown> {
   }
 }
 
-/**
- * Reports an account endpoint the backend has not implemented yet.
- *
- * Today `PATCH /api/v1/auth/me` answers `405 Method Not Allowed` (only `GET`
- * is mapped) and `POST /api/v1/auth/change-password` answers `404 Not Found`.
- * Both come back as `{"timestamp","status","error","path"}` — a shape with no
- * `detail`, which `problem()` would therefore miss — so the status word is
- * read from `error` here. Nothing was saved, and the copy says so instead of
- * letting the form look like it worked.
- */
-async function endpointMissing(
-  response: Response,
-  route: string,
-  subject: string,
-): Promise<ApiError> {
-  let reason = "";
-  try {
-    const body = (await response.json()) as {
-      detail?: string;
-      message?: string;
-      error?: string;
-    };
-    reason = body.detail ?? body.message ?? body.error ?? "";
-  } catch {
-    /* fall through to the bare status code */
-  }
-
-  return new ApiError(
-    `${subject} aren't available yet — ${route} answered ${response.status}${
-      reason ? ` ${reason}` : ""
-    }. Nothing was changed.`,
-    response.status,
-    "SERVER",
-  );
-}
-
 /* -------------------------------------------------------------------------- */
 /* Authentication (FR-05)                                                      */
 /* -------------------------------------------------------------------------- */
@@ -632,10 +610,19 @@ export interface SignUpInput {
   displayName?: string;
 }
 
-/** Creates an account, signs it in and keeps the access token in memory. */
+export interface PasswordResetInput {
+  email: string;
+  code: string;
+  newPassword: string;
+}
+
+/**
+ * Creates an account and sends a verification code. No session is returned:
+ * call `verifyEmail(email, code)` next to sign in.
+ */
 export async function registerAccount(
   input: SignUpInput,
-): Promise<AuthSession> {
+): Promise<UserProfile> {
   const email = input.email.trim();
   const password = input.password;
   const displayName = input.displayName?.trim();
@@ -657,7 +644,6 @@ export async function registerAccount(
       "INVALID_INPUT",
     );
   }
-
   const response = await http("POST", "/api/v1/auth/register", {
     email,
     password,
@@ -682,7 +668,75 @@ export async function registerAccount(
     throw await problem(response, "Could not create the account.", "SERVER");
   }
 
+  return (await readJson(response)) as UserProfile;
+}
+
+/** Exchanges the email + six-digit code for a real session. */
+export async function verifyEmail(
+  email: string,
+  code: string,
+): Promise<AuthSession> {
+  const normalized = email.trim();
+  const value = code.trim();
+
+  if (!isEmail(normalized)) {
+    throw new ApiError("Enter a valid email address.", 400, "INVALID_INPUT");
+  }
+  if (!isCode(value)) {
+    throw new ApiError(
+      "Enter the 6-digit verification code we sent you.",
+      400,
+      "INVALID_INPUT",
+    );
+  }
+
+  const response = await http("POST", "/api/v1/auth/verify-email", {
+    email: normalized,
+    code: value,
+  });
+
+  if (response.status === 400) {
+    throw await problem(
+      response,
+      "That code is invalid or has expired. Request a new one.",
+      "INVALID_CODE",
+    );
+  }
+  if (response.status === 429) {
+    throw await problem(
+      response,
+      "Too many code attempts. Try again in a minute.",
+      "RATE_LIMITED",
+    );
+  }
+  if (!response.ok) {
+    throw await problem(response, "Could not verify your email.", "SERVER");
+  }
+
   return readSession(response);
+}
+
+/** Sends a fresh sign-up verification code. */
+export async function resendVerificationCode(email: string): Promise<void> {
+  const normalized = email.trim();
+  if (!isEmail(normalized)) {
+    throw new ApiError("Enter a valid email address.", 400, "INVALID_INPUT");
+  }
+
+  const response = await http("POST", "/api/v1/auth/verify-email/resend", {
+    email: normalized,
+  });
+
+  if (response.status === 429) {
+    throw await problem(
+      response,
+      "Please wait before requesting another code.",
+      "RATE_LIMITED",
+    );
+  }
+  if (!response.ok) {
+    throw await problem(response, "Could not resend the code.", "SERVER");
+  }
 }
 
 /** Signs in with email and password. */
@@ -722,6 +776,103 @@ export async function loginAccount(
   }
 
   return readSession(response);
+}
+
+/** Starts the password-reset flow. The backend always answers generically. */
+export async function requestPasswordReset(email: string): Promise<void> {
+  const normalized = email.trim();
+  if (!isEmail(normalized)) {
+    throw new ApiError("Enter a valid email address.", 400, "INVALID_INPUT");
+  }
+
+  const response = await http("POST", "/api/v1/auth/password-reset/request", {
+    email: normalized,
+  });
+
+  if (response.status === 429) {
+    throw await problem(
+      response,
+      "Too many requests. Please wait before trying again.",
+      "RATE_LIMITED",
+    );
+  }
+  if (!response.ok) {
+    throw await problem(response, "Could not start a password reset.", "SERVER");
+  }
+}
+
+/** Sends another password-reset code without revealing whether email exists. */
+export async function resendPasswordReset(email: string): Promise<void> {
+  const normalized = email.trim();
+  if (!isEmail(normalized)) {
+    throw new ApiError("Enter a valid email address.", 400, "INVALID_INPUT");
+  }
+
+  const response = await http("POST", "/api/v1/auth/password-reset/resend", {
+    email: normalized,
+  });
+
+  if (response.status === 429) {
+    throw await problem(
+      response,
+      "Please wait before requesting another code.",
+      "RATE_LIMITED",
+    );
+  }
+  if (!response.ok) {
+    throw await problem(response, "Could not resend the code.", "SERVER");
+  }
+}
+
+/** Sets a new password using the emailed code. */
+export async function confirmPasswordReset(
+  input: PasswordResetInput,
+): Promise<void> {
+  const email = input.email.trim();
+  const code = input.code.trim();
+  const newPassword = input.newPassword;
+
+  if (!isEmail(email)) {
+    throw new ApiError("Enter a valid email address.", 400, "INVALID_INPUT");
+  }
+  if (!isCode(code)) {
+    throw new ApiError(
+      "Enter the 6-digit code we sent you.",
+      400,
+      "INVALID_INPUT",
+    );
+  }
+  if (newPassword.length < 8 || newPassword.length > 72) {
+    throw new ApiError(
+      "Passwords must be between 8 and 72 characters.",
+      400,
+      "INVALID_INPUT",
+    );
+  }
+
+  const response = await http("POST", "/api/v1/auth/password-reset/confirm", {
+    email,
+    code,
+    newPassword,
+  });
+
+  if (response.status === 400) {
+    throw await problem(
+      response,
+      "That code is invalid or has expired. Request a new one.",
+      "INVALID_CODE",
+    );
+  }
+  if (response.status === 429) {
+    throw await problem(
+      response,
+      "Too many code attempts. Try again in a minute.",
+      "RATE_LIMITED",
+    );
+  }
+  if (!response.ok) {
+    throw await problem(response, "Could not reset your password.", "SERVER");
+  }
 }
 
 /**
@@ -780,12 +931,8 @@ export interface ProfileUpdate {
 }
 
 /**
- * Saves profile changes.
- *
- * The backend does not expose this yet: `AuthController` maps only `GET`
- * `/api/v1/auth/me`, so a real `PATCH` is sent and answered with `405`. That
- * answer is what the form shows — a save is never reported as successful when
- * nothing was written.
+ * Saves profile changes. A new email is staged as `pendingEmail`; the caller
+ * must then use `confirmEmailChange(code)` to make it active.
  *
  * @throws {ApiError} INVALID_INPUT | EMAIL_TAKEN | AUTH_REQUIRED | SERVER
  */
@@ -811,13 +958,6 @@ export async function updateProfile(
     displayName: displayName || null,
   });
 
-  if (response.status === 404 || response.status === 405) {
-    throw await endpointMissing(
-      response,
-      "PATCH /api/v1/auth/me",
-      "Profile changes",
-    );
-  }
   if (response.status === 401) {
     throw await problem(
       response,
@@ -842,13 +982,53 @@ export async function updateProfile(
   return (await readJson(response)) as UserProfile;
 }
 
+/** Confirms a staged email change with the code sent to the new address. */
+export async function confirmEmailChange(code: string): Promise<UserProfile> {
+  const value = code.trim();
+  if (!isCode(value)) {
+    throw new ApiError(
+      "Enter the 6-digit code we sent to your new email.",
+      400,
+      "INVALID_INPUT",
+    );
+  }
+
+  const response = await http("POST", "/api/v1/auth/verify-email/confirm-change", {
+    code: value,
+  });
+
+  if (response.status === 400) {
+    throw await problem(
+      response,
+      "That code is invalid or has expired. Save your email again to get a new one.",
+      "INVALID_CODE",
+    );
+  }
+  if (response.status === 401) {
+    throw await problem(
+      response,
+      "Sign in to confirm your new email.",
+      "AUTH_REQUIRED",
+    );
+  }
+  if (response.status === 409) {
+    throw await problem(
+      response,
+      "That email is already registered.",
+      "EMAIL_TAKEN",
+    );
+  }
+  if (!response.ok) {
+    throw await problem(response, "Could not confirm your new email.", "SERVER");
+  }
+
+  return (await readJson(response)) as UserProfile;
+}
+
 /**
  * Changes the account password.
  *
- * `POST /api/v1/auth/change-password` does not exist yet, so the backend
- * answers `404` and that answer is surfaced verbatim rather than swallowed.
- *
- * @throws {ApiError} INVALID_INPUT | AUTH_REQUIRED | INVALID_CREDENTIALS |
+ * @throws {ApiError} INVALID_INPUT | AUTH_REQUIRED | INCORRECT_PASSWORD |
  *                    SERVER
  */
 export async function changePassword(
@@ -878,13 +1058,6 @@ export async function changePassword(
     newPassword,
   });
 
-  if (response.status === 404 || response.status === 405) {
-    throw await endpointMissing(
-      response,
-      "POST /api/v1/auth/change-password",
-      "Password changes",
-    );
-  }
   if (response.status === 401) {
     throw await problem(
       response,
@@ -896,7 +1069,7 @@ export async function changePassword(
     throw await problem(
       response,
       "That is not your current password.",
-      "INVALID_CREDENTIALS",
+      "INCORRECT_PASSWORD",
     );
   }
   if (response.status === 400 || response.status === 422) {
@@ -919,6 +1092,10 @@ async function readSession(response: Response): Promise<AuthSession> {
 
 function isEmail(value: string): boolean {
   return value.length <= 320 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+
+function isCode(value: string): boolean {
+  return /^\d{6}$/.test(value);
 }
 
 /* -------------------------------------------------------------------------- */

@@ -13,7 +13,14 @@
 spring:
   application:
     name: shortly
+  # Local `.env` files are loaded as property sources so the values supplied
+  # in the environment template work with a plain `./mvnw spring-boot:run`.
+  config:
+    import: "optional:file:./.env[.properties],optional:file:./backend/.env[.properties]"
   profiles:
+    # Honor SPRING_PROFILES_ACTIVE from the imported local `.env` file while
+    # still defaulting to dev when no override is supplied.
+    active: ${SPRING_PROFILES_ACTIVE:dev}
     default: dev
   lifecycle:
     timeout-per-shutdown-phase: 30s
