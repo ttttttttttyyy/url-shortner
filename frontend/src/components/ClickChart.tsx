@@ -233,7 +233,7 @@ function Sparkline({
     return (
       <span
         aria-hidden="true"
-        className="block h-[34px] w-40 rounded-md border border-dashed border-hairline"
+        className="block h-[30px] w-32 rounded-md border border-dashed border-hairline"
       />
     );
   }
@@ -245,7 +245,7 @@ function Sparkline({
   return (
     <svg
       viewBox={`0 0 ${SPARK.width} ${SPARK.height}`}
-      className="h-[34px] w-40 shrink-0"
+      className="h-[30px] w-32 shrink-0"
       preserveAspectRatio="none"
       role="img"
       aria-label={label}

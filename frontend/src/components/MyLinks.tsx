@@ -17,6 +17,7 @@ import {
   type ShortenedLink,
 } from "@/services/api";
 import { useResource } from "@/lib/useResource";
+import { cn } from "@/lib/utils";
 import LinkOptions, { readOptions } from "./LinkOptions";
 import QrCodeDialog from "./QrCodeDialog";
 import { action, Confirm, Failure, field, glass, Pagination } from "./Workspace";
@@ -71,7 +72,12 @@ function LinkEditor({ link, onChange }: Pick<Actions, "onChange"> & { link: Link
   );
 }
 
-export function LinkActions({ link, onChange, onAnalytics }: Actions & { link: ShortenedLink }) {
+export function LinkActions({
+  link,
+  onChange,
+  onAnalytics,
+  triggerClassName,
+}: Actions & { link: ShortenedLink; triggerClassName?: string }) {
   const [mode, setMode] = useState<"menu" | "edit" | "delete" | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -104,7 +110,10 @@ export function LinkActions({ link, onChange, onAnalytics }: Actions & { link: S
     >
       <DialogTrigger asChild>
         <button
-          className="grid size-9 shrink-0 place-items-center rounded-lg border border-purple-300/50 bg-white/60 text-[#6d28d9] hover:bg-white"
+          className={cn(
+            "grid size-9 shrink-0 place-items-center rounded-lg border border-purple-300/50 bg-white/60 text-[#6d28d9] hover:bg-white",
+            triggerClassName,
+          )}
           aria-label={`Actions for ${link.shortCode}`}
         >
           <Ellipsis className="size-5" />

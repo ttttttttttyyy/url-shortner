@@ -364,20 +364,22 @@ function DashboardBody({ user }: { user: UserProfile }) {
                 {/* Links first, analytics below — your links are the product.
                     Split in half: list on the left, the 4 info cards on the right. */}
                 <div className="grid items-stretch gap-4 xl:grid-cols-2">
-                  <LinkList
-                    links={links}
-                    rows={rows}
-                    selectedId={selected?.id ?? null}
-                    days={days}
-                    loading={analyticsLoading}
-                    onChange={changed}
-                    onAnalytics={viewAnalytics}
-                    onSelect={(id) => {
-                      setSelectedId(id);
-                      setShowAnalytics(true);
-                      scrollToId("chart-card");
-                    }}
-                  />
+                  <div className="relative min-w-0">
+                    <LinkList
+                      links={links}
+                      rows={rows}
+                      selectedId={selected?.id ?? null}
+                      days={days}
+                      loading={analyticsLoading}
+                      onChange={changed}
+                      onAnalytics={viewAnalytics}
+                      onSelect={(id) => {
+                        setSelectedId(id);
+                        setShowAnalytics(true);
+                        scrollToId("chart-card");
+                      }}
+                    />
+                  </div>
                   {account.data && (
                     <StatCards
                       summary={account.data.summary}
@@ -1182,7 +1184,12 @@ function CreateLinkCard({ onCreated }: { onCreated: (link: ShortenedLink) => voi
             <p aria-live="polite" className="mt-2 break-all text-[18px] font-semibold tracking-tight text-[#211232]">
               <a href={result.shortUrl} target="_blank" rel="noreferrer" className="hover:underline">{stripProtocol(result.shortUrl)}</a>
             </p>
-            <p className={`mt-0.5 break-all text-[12px] ${SOFT_TEXT}`}>→ {result.destinationUrl}</p>
+            <p className={`mt-0.5 truncate text-[12px] ${SOFT_TEXT}`} title={result.destinationUrl}>
+              →{" "}
+              {result.destinationUrl.length > 35
+                ? `${result.destinationUrl.slice(0, 35)}...`
+                : result.destinationUrl}
+            </p>
             {copyFailed && <p role="alert" className="text-sm text-rose-700">Clipboard blocked. Copy the link above manually.</p>}
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
@@ -1505,8 +1512,15 @@ function LinkList({
   };
 
   return (
-    <section id="links-list" aria-labelledby="links-heading" className={cn(LIGHT_CARD, "scroll-mt-28 self-start p-4")}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <section
+      id="links-list"
+      aria-labelledby="links-heading"
+      className={cn(
+        LIGHT_CARD,
+        "flex scroll-mt-28 flex-col px-4 py-3.5 xl:absolute xl:inset-0",
+      )}
+    >
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
         <div>
           <h2 id="links-heading" className="text-[18px] font-semibold tracking-tight">
             Your links
@@ -1531,23 +1545,28 @@ function LinkList({
             aria-label="Search links"
             spellCheck={false}
             className={cn(
-              "h-10 w-full rounded-xl border bg-white/70 pl-9 pr-3 text-sm text-[#211232] outline-none transition-all placeholder:text-[#8a76ad] focus:ring-2",
+              "h-9 w-full rounded-xl border bg-white/70 pl-9 pr-3 text-sm text-[#211232] outline-none transition-all placeholder:text-[#8a76ad] focus:ring-2",
               LIGHT_INPUT,
             )}
           />
         </div>
       </div>
 
-      {copyFailed && <p role="alert" className="mt-2 text-sm text-rose-700">Clipboard blocked. Open link details to copy the URL manually.</p>}
+      {copyFailed && <p role="alert" className="mt-2 shrink-0 text-sm text-rose-700">Clipboard blocked. Open link details to copy the URL manually.</p>}
       {filtered.length === 0 ? (
-        <p className={`mt-5 rounded-2xl border border-dashed border-ink/15 px-4 py-6 text-center text-[13px] ${SOFT_TEXT}`}>
+        <p className={`mt-4 flex flex-1 items-center justify-center rounded-2xl border border-dashed border-ink/15 px-4 py-6 text-center text-[13px] ${SOFT_TEXT}`}>
           {links.length === 0
             ? "No links yet — create your first one above."
             : `No links match “${query.trim()}”.`}
         </p>
       ) : (
         <>
-        <ul className="mt-4 space-y-2.5">
+        <ul
+          className={cn(
+            "mt-3 min-h-0 space-y-2 p-0.5 xl:flex-1 xl:overflow-y-auto",
+            showAll && "max-h-[320px] overflow-y-auto pr-1.5 xl:max-h-none",
+          )}
+        >
           {visible.map((link) => {
             const analytics = rows[link.id];
             const active = link.id === selectedId;
@@ -1557,7 +1576,7 @@ function LinkList({
               <li
                 key={link.id}
                 className={cn(
-                  "flex items-center gap-2 rounded-2xl border px-3 py-3 transition-all",
+                  "flex items-center gap-2.5 rounded-2xl border px-3 py-2 transition-all",
                   active
                     ? "border-brand/40 bg-brand/[0.05] shadow-[0_0_0_1px_rgba(145,71,255,0.25)]"
                     : "border-ink/[0.07] bg-white/55 backdrop-blur-sm hover:border-brand/30 hover:bg-white/75",
@@ -1569,79 +1588,91 @@ function LinkList({
                   aria-pressed={active}
                   className="min-w-0 flex-1 text-left"
                 >
-                  <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                    <span className="truncate text-[15px] font-semibold tracking-tight">
+                  <span className="flex items-center gap-2">
+                    <span className="min-w-0 truncate text-[15px] font-semibold tracking-tight">
                       {prettyShortUrl(link)}
                     </span>
                     <StatusBadge status={link.effectiveStatus} />
                     {link.customAlias && (
-                      <span className="rounded-full bg-brand/12 px-2 py-0.5 text-[11px] font-medium text-brand">
+                      <span className="shrink-0 rounded-full bg-brand/12 px-2 py-0.5 text-[11px] font-medium text-brand">
                         Custom alias
                       </span>
                     )}
                   </span>
-                  <span className={`mt-0.5 block truncate text-[13px] ${SOFT_TEXT}`} title={link.destinationUrl}>
-                    {link.destinationUrl}
-                  </span>
-                  <span className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[12px] text-[#5b4779]">
-                    <span className="inline-flex items-center gap-1.5">
-                      <MousePointerClick className="size-3.5 text-[#66507f]" aria-hidden="true" />
-                      <strong className="font-semibold text-[#211232]">
-                        {loading ? "—" : (analytics?.totalClicks ?? "—")}
-                      </strong>
-                      clicks
+
+                  <span className="mt-1 flex items-center gap-3">
+                    <span className="min-w-0 flex-1">
+                      <span className={`block truncate text-[13px] ${SOFT_TEXT}`} title={link.destinationUrl}>
+                        {link.destinationUrl}
+                      </span>
+                      <span className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-[#5b4779]">
+                        <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap">
+                          <MousePointerClick className="size-3.5 text-[#66507f]" aria-hidden="true" />
+                          <strong className="font-semibold text-[#211232]">
+                            {loading ? "—" : (analytics?.totalClicks ?? "—")}
+                          </strong>
+                          clicks
+                        </span>
+                        <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap">
+                          <Users className="size-3.5 text-[#66507f]" aria-hidden="true" />
+                          <strong className="font-semibold text-[#211232]">
+                            {loading ? "—" : (analytics?.uniqueClicks ?? "—")}
+                          </strong>
+                          unique
+                        </span>
+                      </span>
                     </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <Users className="size-3.5 text-[#66507f]" aria-hidden="true" />
-                      <strong className="font-semibold text-[#211232]">
-                        {loading ? "—" : (analytics?.uniqueClicks ?? "—")}
-                      </strong>
-                      unique
+
+                    <span className="hidden shrink-0 2xl:block" aria-hidden={loading || !analytics}>
+                      {loading || !analytics ? (
+                        <span className="block h-[30px] w-32 animate-pulse rounded-md bg-ink/[0.05]" />
+                      ) : (
+                        <ClickChart series={analytics.series} days={days} compact tone="light" />
+                      )}
                     </span>
                   </span>
                 </button>
 
-                <span className="hidden shrink-0 2xl:block" aria-hidden={loading || !analytics}>
-                  {loading || !analytics ? (
-                    <span className="block h-[34px] w-40 animate-pulse rounded-md bg-ink/[0.05]" />
-                  ) : (
-                    <ClickChart series={analytics.series} days={days} compact tone="light" />
-                  )}
-                </span>
-
-                <button
-                  type="button"
-                  onClick={() => void handleCopy(link)}
-                  aria-label={`Copy ${prettyShortUrl(link)}`}
-                  title={copied ? "Copied!" : "Copy short link"}
-                  className={cn(
-                    "grid size-9 shrink-0 place-items-center rounded-lg border transition-all",
-                    copied
-                      ? "border-emerald-300 bg-emerald-50 text-emerald-600"
-                      : "border-purple-300/60 bg-white/50 text-[#7c3aed] backdrop-blur-sm hover:border-brand/60 hover:bg-white/75 hover:text-brand",
-                  )}
-                >
-                  {copied ? (
-                    <Check className="size-4" aria-hidden="true" />
-                  ) : (
-                    <Copy className="size-4" aria-hidden="true" />
-                  )}
-                </button>
-                <LinkActions link={link} onChange={onChange} onAnalytics={onAnalytics} />
+                <div className="flex shrink-0 flex-col gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => void handleCopy(link)}
+                    aria-label={`Copy ${prettyShortUrl(link)}`}
+                    title={copied ? "Copied!" : "Copy short link"}
+                    className={cn(
+                      "grid size-8 shrink-0 place-items-center rounded-lg border transition-all",
+                      copied
+                        ? "border-emerald-300 bg-emerald-50 text-emerald-600"
+                        : "border-purple-300/60 bg-white/50 text-[#7c3aed] backdrop-blur-sm hover:border-brand/60 hover:bg-white/75 hover:text-brand",
+                    )}
+                  >
+                    {copied ? (
+                      <Check className="size-3.5" aria-hidden="true" />
+                    ) : (
+                      <Copy className="size-3.5" aria-hidden="true" />
+                    )}
+                  </button>
+                  <LinkActions
+                    link={link}
+                    onChange={onChange}
+                    onAnalytics={onAnalytics}
+                    triggerClassName="size-8"
+                  />
+                </div>
               </li>
             );
           })}
         </ul>
 
         {filtered.length > 2 && (
-          <div className="mt-3.5 flex justify-center">
+          <div className="mt-2.5 flex shrink-0 justify-center">
             <button
               type="button"
               onClick={() => setShowAll((value) => !value)}
               aria-expanded={showAll}
-              className="inline-flex items-center gap-1.5 rounded-full border border-purple-300/60 bg-white/55 px-4 py-2 text-[13px] font-medium text-[#6d28d9] backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-brand/60 hover:bg-white/80 hover:text-[#581c87]"
+              className="inline-flex items-center gap-1.5 rounded-full border border-purple-300/60 bg-white/55 px-4 py-1.5 text-[13px] font-medium text-[#6d28d9] backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-brand/60 hover:bg-white/80 hover:text-[#581c87]"
             >
-              {showAll ? "Show less" : `Show all ${filtered.length} links`}
+              {showAll ? "Show less" : "Show all"}
               <ChevronDown
                 className={cn("size-4 transition-transform duration-300", showAll && "rotate-180")}
                 aria-hidden="true"
