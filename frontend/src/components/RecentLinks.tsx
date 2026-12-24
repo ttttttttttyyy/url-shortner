@@ -12,6 +12,7 @@ import {
   type ShortenedLink,
 } from "@/services/api";
 import { useLinks } from "@/components/LinkStore";
+import { Confirm } from "./Workspace";
 import QrCodeDialog from "@/components/QrCodeDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,7 @@ export default function RecentLinks() {
   const { links, isLoading, loadError, needsAuth, remove, refresh } = useLinks();
   const reduceMotion = useReducedMotion();
 
+  const [target, setTarget] = React.useState<ShortenedLink | null>(null);
   const [copiedId, setCopiedId] = React.useState<number | null>(null);
   const [deletingId, setDeletingId] = React.useState<number | null>(null);
   const [deleteError, setDeleteError] = React.useState<string | null>(null);
@@ -41,8 +43,6 @@ export default function RecentLinks() {
     setDeleteError(null);
     try {
       await remove(link.id);
-    } catch {
-      setDeleteError("That link could not be removed.");
     } finally {
       setDeletingId(null);
     }
@@ -119,9 +119,8 @@ export default function RecentLinks() {
             Your links live in your account
           </p>
           <p className="mx-auto mt-1.5 max-w-md text-[13px] text-muted">
-            The backend keeps this list per signed-in user, so it is empty until
-            you can sign in. Anything you shorten now is still saved on the
-            server.
+            Sign in before shortening to manage your links later. Guest links
+            are available here until you leave this page.
           </p>
         </div>
       )}
@@ -177,8 +176,7 @@ export default function RecentLinks() {
                         <span
                           className={cn(
                             "rounded-full px-2 py-0.5 text-[11px] font-medium",
-                            link.effectiveStatus === "ACTIVE" ||
-                              link.effectiveStatus === "active"
+                            link.effectiveStatus === "ACTIVE"
                               ? "bg-brand/15 text-brand-soft"
                               : link.effectiveStatus
                                 ? "bg-amber-400/15 text-amber-200"
@@ -203,7 +201,7 @@ export default function RecentLinks() {
                       <Meta
                         label="Expires"
                         value={
-                          link.expiresAt ? relativeTime(link.expiresAt) : "Never"
+                          link.expiresAt ? new Date(link.expiresAt).toLocaleString() : "Never"
                         }
                       />
                       <time
@@ -228,7 +226,7 @@ export default function RecentLinks() {
                         {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
                       </ActionButton>
 
-                      <QrCodeDialog
+                      <QrCodeDialog id={needsAuth ? undefined : link.id}
                         url={link.shortUrl}
                         label={link.shortCode}
                         triggerClassName="grid size-9 place-items-center rounded-lg border border-hairline bg-white/[0.04] text-muted transition-all hover:border-white/25 hover:bg-white/[0.09] hover:text-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft"
@@ -238,7 +236,7 @@ export default function RecentLinks() {
                         label={
                           needsAuth ? "Sign in to delete this link" : "Delete link"
                         }
-                        onClick={() => void handleDelete(link)}
+                        onClick={() => setTarget(link)}
                         disabled={deleting || needsAuth}
                         className="hover:border-rose-400/40 hover:bg-rose-500/10 hover:text-rose-300"
                       >
@@ -256,6 +254,7 @@ export default function RecentLinks() {
           </AnimatePresence>
         </ul>
       )}
+      {target && <Confirm title="Delete link" description={`Remove ${target.shortUrl}? Its code will stay reserved.`} confirm={() => handleDelete(target)} close={() => setTarget(null)} />}
     </section>
   );
 }

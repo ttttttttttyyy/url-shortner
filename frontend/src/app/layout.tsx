@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   metadataBase: new URL("https://shortly.app"),
   title: "Shortly — Long URLs. Short links. Big impact.",
   description:
-    "Turn long, unwieldy URLs into short, memorable links. Custom aliases, real-time click analytics, QR codes and secure redirects in one elegant workspace.",
+    "Turn long, unwieldy URLs into short, memorable links. Custom aliases, click analytics, QR codes and secure redirects in one elegant workspace.",
   keywords: [
     "url shortener",
     "short links",

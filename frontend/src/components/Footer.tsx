@@ -19,24 +19,19 @@ const COLUMNS: FooterColumn[] = [
     links: [
       { label: "Shortener", href: "/#shorten" },
       { label: "Features", href: "/#features" },
-      { label: "Analytics", href: "/#analytics" },
-      { label: "QR codes", href: "/#features" },
     ],
   },
   {
-    title: "Company",
+    title: "Workspace",
     links: [
-      { label: "About", href: "/#about" },
-      { label: "Changelog", href: "/#about" },
-      { label: "Contact", href: "/#about" },
+      { label: "Dashboard", href: "/dashboard" },
+      { label: "Recent links", href: "/#analytics" },
     ],
   },
   {
-    title: "Legal",
+    title: "Safety",
     links: [
-      { label: "Privacy", href: "/#about" },
-      { label: "Terms", href: "/#about" },
-      { label: "Acceptable use", href: "/#about" },
+      { label: "Report abuse", href: "/report" },
     ],
   },
 ];

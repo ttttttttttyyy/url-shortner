@@ -44,9 +44,9 @@ const FEATURES: Feature[] = [
     accent: "from-[#C084FC] to-[#F0ABFC]",
   },
   {
-    title: "Real-time click analytics",
+    title: "Click analytics",
     description:
-      "Watch totals, referrers, countries, devices and browsers update as your audience arrives.",
+      "Track daily clicks and explore referrers, countries, devices and browsers with advanced analytics.",
     icon: BarChart3,
     span: "md:col-span-1 md:row-span-2",
     accent: "from-[#D946EF] to-[#9147FF]",

@@ -1,7 +1,12 @@
 "use client";
 
+import MyLinks, { LinkActions } from "./MyLinks";
+import { Failure, field } from "./Workspace";
+import { useResource } from "@/lib/useResource";
+import LinkOptions, { readOptions } from "./LinkOptions";
 import * as React from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowUpRight,
@@ -33,21 +38,18 @@ import {
   ApiError,
   copyToClipboard,
   fetchAdvancedAnalytics,
-  fetchDashboard,
-  fetchLinkAnalytics,
+  loadOwnedLinks,
+  loadAnalytics,
   formatDate,
-  isValidAlias,
   normalizeUrl,
   prettyShortUrl,
   relativeTime,
   shortenUrl,
-  SHORT_DOMAIN,
   stripProtocol,
   type AdvancedAnalytics,
   type BreakdownEntry,
   type DailyClicks,
   type LinkAnalytics,
-  type LinkDashboard,
   type ShortenedLink,
   type UsageSummary,
   type UserProfile,
@@ -67,7 +69,7 @@ const LIGHT_INPUT =
   "border-purple-300/40 bg-white/70 text-[#211232] placeholder:text-[#8a76ad] hover:border-purple-400/50 focus:border-brand/60 focus:bg-white/90 focus:ring-brand/25";
 const SOFT_TEXT = "text-[#5b4779]";
 
-type View = "overview" | "analytics" | "account";
+type View = "links" | "overview" | "analytics" | "account";
 
 /**
  * The dashboard: a sidebar workspace over the waves artwork — overview with
@@ -150,8 +152,7 @@ function SignInWall({ onSignIn }: { onSignIn: () => void }) {
       </span>
       <p className="mt-4 text-sm font-medium">Your dashboard lives in your account</p>
       <p className={`mx-auto mt-1.5 max-w-md text-[13px] ${SOFT_TEXT}`}>
-        The backend keeps links and clicks per signed-in user, so there is
-        nothing to chart until you sign in.
+        Sign in to manage your links, view click activity and review your plan.
       </p>
       <Button variant="gradient" className="mt-5" onClick={onSignIn}>
         <LogIn className="size-4" aria-hidden="true" />
@@ -209,23 +210,30 @@ function timeLeft(link: ShortenedLink, now: number): TimeLeft {
 /* -------------------------------------------------------------------------- */
 
 function DashboardBody({ user }: { user: UserProfile }) {
-  const { openUpgrade, signOut } = useAuth();
+  const { openUpgrade, signOut, plan, planError, reloadPlan } = useAuth();
 
   const [view, setView] = React.useState<View>("overview");
   // Analytics cards below stay hidden until the teaser card is clicked.
   const [showAnalytics, setShowAnalytics] = React.useState(false);
-  const [dashboard, setDashboard] = React.useState<LinkDashboard | null>(null);
-  const [loadError, setLoadError] = React.useState<string | null>(null);
-  const [isLoading, setIsLoading] = React.useState(true);
-
   const [days, setDays] = React.useState<number>(30);
-  const [rows, setRows] = React.useState<Record<number, LinkAnalytics>>({});
-  const [rowsFor, setRowsFor] = React.useState<number | null>(null);
-  const [rowsError, setRowsError] = React.useState<string | null>(null);
   const [selectedId, setSelectedId] = React.useState<number | null>(null);
-
-  const [advanced, setAdvanced] = React.useState<AdvancedAnalytics | null>(null);
-  const [advancedError, setAdvancedError] = React.useState<string | null>(null);
+  const [notice, setNotice] = React.useState("");
+  const [formVersion, setFormVersion] = React.useState(0);
+  const account = useResource(view === "overview" || view === "analytics" ? loadOwnedLinks : null);
+  const links = React.useMemo(() => account.data?.items ?? [], [account.data]);
+  // The list summary's maxLinks is always the free limit in LinkServiceImpl.
+  const summary = account.data && plan ? { ...account.data.summary, maxLinks: plan.entitlements.maxLinks } : null;
+  const selected = links.find((link) => link.id === selectedId) ?? links[0];
+  const individual = view === "analytics" ? selected : undefined;
+  const readRows = React.useCallback((signal: AbortSignal) =>
+    loadAnalytics(individual ? [individual] : links, days, signal),
+    [individual, links, days]);
+  const analytics = useResource(links.length ? readRows : null);
+  const rows = React.useMemo(() => analytics.data?.rows ?? {}, [analytics.data]);
+  const analyticsLoading = analytics.loading;
+  const rowsError = analytics.error || analytics.data?.failure || null;
+  const readAdvanced = React.useCallback(() => fetchAdvancedAnalytics(selected.id, days), [selected, days]);
+  const advanced = useResource(view === "analytics" && selected && plan?.entitlements.advancedAnalytics ? readAdvanced : null);
 
   // Tick so "time left" labels stay honest while the page sits open.
   const [now, setNow] = React.useState(() => Date.now());
@@ -234,119 +242,16 @@ function DashboardBody({ user }: { user: UserProfile }) {
     return () => window.clearInterval(timer);
   }, []);
 
-  const read = React.useCallback((): Promise<void> => {
-    return fetchDashboard()
-      .then((data) => {
-        setDashboard(data);
-        setLoadError(null);
-      })
-      .catch((cause: unknown) => {
-        setLoadError(
-          cause instanceof ApiError
-            ? cause.message
-            : "Could not load your dashboard.",
-        );
-      })
-      .finally(() => {
-        setIsLoading(false);
-      });
-  }, []);
-
-  React.useEffect(() => {
-    void read();
-  }, [read]);
-
-  const links = React.useMemo(() => dashboard?.items ?? [], [dashboard]);
-  const summary = dashboard?.summary ?? null;
-  const selected = React.useMemo(
-    () => links.find((link) => link.id === selectedId) ?? links[0] ?? null,
-    [links, selectedId],
-  );
-
-  const analyticsLoading = links.length > 0 && rowsFor !== days;
-
-  /* One request per row, all in flight together. Rate limiting covers link
-     creation and auth only, so analytics are not throttled. Written as a
-     promise chain so the effect never sets state synchronously. */
-  React.useEffect(() => {
-    if (links.length === 0) return;
-    let cancelled = false;
-
-    Promise.allSettled(
-      links.map((link) => fetchLinkAnalytics(link.id, days)),
-    )
-      .then((results) => {
-        if (cancelled) return;
-        const next: Record<number, LinkAnalytics> = {};
-        let failed = 0;
-        results.forEach((result, index) => {
-          if (result.status === "fulfilled") {
-            next[links[index].id] = result.value;
-          } else {
-            failed += 1;
-          }
-        });
-        setRows(next);
-        setRowsError(
-          failed > 0
-            ? `${failed} of ${links.length} links could not be read.`
-            : null,
-        );
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setRowsError("Click analytics could not be loaded.");
-      })
-      .finally(() => {
-        if (!cancelled) setRowsFor(days);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [links, days]);
-
-  /* Advanced breakdowns only exist for the paid tier, so they are fetched
-     only then — a free account sees the lock instead of a doomed request. */
-  React.useEffect(() => {
-    if (!selected || user.planTier !== "PAID") return;
-    let cancelled = false;
-
-    fetchAdvancedAnalytics(selected.id, days)
-      .then((data) => {
-        if (cancelled) return;
-        setAdvanced(data);
-        setAdvancedError(null);
-      })
-      .catch((cause: unknown) => {
-        if (cancelled) return;
-        setAdvanced(null);
-        setAdvancedError(
-          cause instanceof ApiError
-            ? cause.message
-            : "Could not load the advanced breakdowns.",
-        );
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [selected, days, user.planTier]);
-
-  const totals = React.useMemo(() => {
-    let clicks = 0;
-    let unique = 0;
-    for (const row of Object.values(rows)) {
-      clicks += row.totalClicks;
-      unique += row.uniqueClicks;
-    }
-    return { clicks, unique };
-  }, [rows]);
+  const totals = React.useMemo(() => ({
+    clicks: Object.values(rows).reduce((sum, row) => sum + row.totalClicks, 0),
+    covered: Object.keys(rows).length,
+  }), [rows]);
 
   const topLinks = React.useMemo(
     () =>
       [...links]
-        .map((link) => ({ link, clicks: rows[link.id]?.totalClicks ?? 0 }))
+        .filter((link) => rows[link.id])
+        .map((link) => ({ link, clicks: rows[link.id].totalClicks }))
         .sort((a, b) => b.clicks - a.clicks)
         .slice(0, 5),
     [links, rows],
@@ -357,7 +262,7 @@ function DashboardBody({ user }: { user: UserProfile }) {
       links
         .filter((link) => {
           const at = link.expiresAt ? new Date(link.expiresAt).getTime() : NaN;
-          return !Number.isNaN(at) && at > now;
+          return link.status === "ACTIVE" && at > now;
         })
         .sort(
           (a, b) =>
@@ -372,16 +277,15 @@ function DashboardBody({ user }: { user: UserProfile }) {
   ).length;
 
   // All links' daily clicks summed per day — the trend chart's series.
-  const trendSeries = React.useMemo<DailyClicks[]>(() => {
-    const byDay = new Map<string, DailyClicks>();
+  const trendSeries = React.useMemo<Pick<DailyClicks, 'clicks' | 'day'>[]>(() => {
+    const byDay = new Map<string, Pick<DailyClicks, "day" | "clicks">>();
     for (const analytics of Object.values(rows)) {
       for (const point of analytics.series) {
         const current = byDay.get(point.day);
         if (current) {
           current.clicks += point.clicks;
-          current.uniqueClicks += point.uniqueClicks;
         } else {
-          byDay.set(point.day, { ...point });
+          byDay.set(point.day, { day: point.day, clicks: point.clicks });
         }
       }
     }
@@ -398,24 +302,22 @@ function DashboardBody({ user }: { user: UserProfile }) {
     );
 
   const handleCreated = (link: ShortenedLink) => {
+    setNotice("");
     setView("overview");
     setSelectedId(link.id);
-    void read();
-    scrollToId("links-list");
+    account.reload();
   };
 
-  if (isLoading) return <LoadingWall />;
-
-  if (loadError) {
-    return (
-      <div className={`${LIGHT_CARD} mx-auto mt-6 max-w-xl p-8 text-center`}>
-        <p className={`text-sm ${SOFT_TEXT}`}>{loadError}</p>
-        <Button variant="gradient" className="mt-4" onClick={() => void read()}>
-          Try again
-        </Button>
-      </div>
-    );
-  }
+  const viewAnalytics = (id: number) => {
+    setSelectedId(id);
+    setView("analytics");
+    scrollToId("link-analytics");
+  };
+  const changed = (message: string) => {
+    setFormVersion((n) => n + 1);
+    setNotice(message);
+    account.reload();
+  };
 
   return (
     <div className="grid gap-4 lg:grid-cols-[208px_minmax(0,1fr)]">
@@ -438,18 +340,22 @@ function DashboardBody({ user }: { user: UserProfile }) {
           onUpgrade={() => openUpgrade("plan")}
         />
 
-        <MobileNav view={view} onNavigate={setView} tier={user.planTier} />
+        <MobileNav view={view} onNavigate={setView} />
+        {user.role === "ADMIN" && <Link href="/admin" className="block rounded-xl bg-[#262354] p-3 text-center text-sm text-white lg:hidden">Administration</Link>}
+        {planError && <Failure error={planError} retry={reloadPlan} />}
+        {account.error && <Failure error={account.error} retry={account.reload} />}
+        {view === "links" && <MyLinks onChange={() => setNotice("")} onAnalytics={viewAnalytics} />}
+        {view === "overview" && notice && <p role="status" className={cn(LIGHT_CARD, "p-3 text-sm")}>{notice}</p>}
+        {view === "overview" && rowsError && (
+          <Failure error={`Partial analytics: ${totals.covered} of ${links.length} links. Trends and ranking include available links only. ${rowsError}`} retry={analytics.reload} />
+        )}
 
         {view === "overview" && (
           <>
             {/* Wide create panel right at the top of the workspace. */}
-            <CreateLinkCard
-              tier={user.planTier}
-              onCreated={handleCreated}
-              onUpgrade={() => openUpgrade("alias")}
-            />
+            <CreateLinkCard key={formVersion} onCreated={handleCreated} />
 
-            {links.length === 0 ? (
+            {account.loading ? <LoadingWall /> : account.error ? null : links.length === 0 ? (
               <div className="mx-auto w-full max-w-3xl">
                 <EmptyWorkspace />
               </div>
@@ -464,11 +370,17 @@ function DashboardBody({ user }: { user: UserProfile }) {
                     selectedId={selected?.id ?? null}
                     days={days}
                     loading={analyticsLoading}
-                    onSelect={setSelectedId}
+                    onChange={changed}
+                    onAnalytics={viewAnalytics}
+                    onSelect={(id) => {
+                      setSelectedId(id);
+                      setShowAnalytics(true);
+                      scrollToId("chart-card");
+                    }}
                   />
-                  {summary && (
+                  {account.data && (
                     <StatCards
-                      summary={summary}
+                      summary={account.data.summary}
                       days={days}
                       totals={totals}
                       series={trendSeries}
@@ -514,7 +426,7 @@ function DashboardBody({ user }: { user: UserProfile }) {
                     analytics={selected ? rows[selected.id] : undefined}
                     days={days}
                     loading={analyticsLoading}
-                    error={rowsError}
+                    error={selected && rows[selected.id] ? null : rowsError}
                     now={now}
                     rangePicker={<RangePicker value={days} onChange={setDays} />}
                   />
@@ -545,15 +457,30 @@ function DashboardBody({ user }: { user: UserProfile }) {
           </>
         )}
 
-        {view === "analytics" && (
-          <AdvancedSection
-            tier={user.planTier}
-            days={days}
-            advanced={advanced}
-            error={advancedError}
-            linkLabel={selected ? prettyShortUrl(selected) : null}
-            onUpgrade={() => openUpgrade("analytics")}
-          />
+        {view === "analytics" && !account.error && (
+          account.loading ? <LoadingWall /> : !selected ? <EmptyWorkspace /> : (
+            <section id="link-analytics" className="scroll-mt-28 space-y-4">
+              <div className={cn(LIGHT_CARD, "flex flex-wrap items-center justify-between gap-3 p-4")}>
+                <select aria-label="Link for analytics" className={cn(field, "max-w-full flex-1")} value={selected.id}
+                  onChange={(event) => setSelectedId(Number(event.target.value))}>
+                  {links.map((link) => <option key={link.id} value={link.id}>{prettyShortUrl(link)}</option>)}
+                </select>
+                <RangePicker value={days} onChange={setDays} />
+              </div>
+              <ChartCard link={selected} analytics={rows[selected.id]} days={days} loading={analyticsLoading}
+                error={rowsError} now={now} rangePicker={null} />
+              {rowsError && <Button onClick={analytics.reload}>Retry analytics</Button>}
+              {plan && <AdvancedSection
+                allowed={plan.entitlements.advancedAnalytics}
+                days={days}
+                advanced={advanced.data ?? null}
+                error={advanced.error ?? null}
+                linkLabel={prettyShortUrl(selected)}
+                onUpgrade={() => openUpgrade("analytics")}
+              />}
+              {advanced.error && <Button onClick={advanced.reload}>Retry breakdowns</Button>}
+            </section>
+          )
         )}
 
         {view === "account" && <AccountPanel user={user} />}
@@ -568,6 +495,7 @@ function DashboardBody({ user }: { user: UserProfile }) {
 
 const NAV_ITEMS: { key: View; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { key: "overview", label: "Dashboard", icon: LayoutGrid },
+  { key: "links", label: "My Links", icon: Link2 },
   { key: "analytics", label: "Analytics", icon: BarChart3 },
   { key: "account", label: "Account", icon: UserRound },
 ];
@@ -622,19 +550,10 @@ function Sidebar({
             >
               <Icon className="size-4 shrink-0" />
               {item.label}
-              {item.key === "analytics" && user.planTier !== "PAID" && (
-                <span
-                  className={cn(
-                    "ml-auto rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide",
-                    active ? "bg-white/20 text-white" : "bg-white/10 text-white/60",
-                  )}
-                >
-                  Pro
-                </span>
-              )}
             </button>
           );
         })}
+        {user.role === "ADMIN" && <Link href="/admin" className="block rounded-xl px-3 py-2 text-sm text-white/80 hover:bg-white/10">Administration ↗</Link>}
       </nav>
 
       {summary && (
@@ -644,9 +563,9 @@ function Sidebar({
           </p>
           <p className="mt-1 text-sm font-semibold">
             {summary.totalLinks}
-            <span className="text-white/50"> / {summary.maxLinks}</span>
+            <span className="text-white/50"> / {summary.maxLinks < 0 ? "Unlimited" : summary.maxLinks}</span>
           </p>
-          <div
+          {summary.maxLinks > 0 && <div
             role="progressbar"
             aria-valuemin={0}
             aria-valuemax={summary.maxLinks}
@@ -658,7 +577,7 @@ function Sidebar({
               className="h-full rounded-full bg-gradient-to-r from-brand to-glow transition-[width] duration-500"
               style={{ width: `${usedPct}%` }}
             />
-          </div>
+          </div>}
           {user.planTier !== "PAID" && (
             <button
               type="button"
@@ -699,14 +618,12 @@ function Sidebar({
 function MobileNav({
   view,
   onNavigate,
-  tier,
 }: {
   view: View;
   onNavigate: (view: View) => void;
-  tier: string;
 }) {
   return (
-    <nav aria-label="Dashboard" className="flex gap-2 lg:hidden">
+    <nav aria-label="Dashboard" className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:hidden">
       {NAV_ITEMS.map((item) => {
         const active = view === item.key;
         const Icon = item.icon;
@@ -725,11 +642,6 @@ function MobileNav({
           >
             <Icon className="size-4" aria-hidden="true" />
             {item.label}
-            {item.key === "analytics" && tier !== "PAID" && (
-              <span className="rounded-full bg-white/20 px-1.5 py-0.5 text-[9px] font-bold uppercase">
-                Pro
-              </span>
-            )}
           </button>
         );
       })}
@@ -805,8 +717,8 @@ function StatCards({
 }: {
   summary: UsageSummary;
   days: number;
-  totals: { clicks: number; unique: number };
-  series: DailyClicks[];
+  totals: { clicks: number; covered: number };
+  series: Pick<DailyClicks, 'day' | 'clicks'>[];
   loading: boolean;
   expiringThisWeek: number;
   analyticsOpen: boolean;
@@ -828,7 +740,7 @@ function StatCards({
       trend: true,
     },
     {
-      label: "Expiring soon",
+      label: "Expiring in 7 days",
       value: expiringThisWeek.toLocaleString(),
       icon: Clock,
       tile: "bg-gradient-to-br from-[#c026d3] to-[#e879f9] text-white shadow-[0_10px_22px_-8px_rgba(217,70,239,0.65)]",
@@ -846,7 +758,7 @@ function StatCards({
               <Icon className="size-[18px]" aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <p className="truncate text-[12px] text-[#66507f]">{stat.label}</p>
+              <p className="text-[12px] text-[#66507f]">{stat.label}</p>
               <p className="mt-0.5 flex items-center gap-1.5 text-[22px] font-bold leading-tight tracking-tight text-[#211232]">
                 {stat.value}
                 {stat.trend && (
@@ -865,7 +777,7 @@ function StatCards({
           <div>
             <p className="text-[13px] font-semibold text-[#211232]">Clicks trend</p>
             <p className="mt-0.5 text-[11px] text-[#66507f]">
-              All links · last {days} days
+              {totals.covered === summary.totalLinks ? "All links" : "Available links"} · last {days} days
             </p>
           </div>
           <div className="flex shrink-0 items-start gap-4 text-right">
@@ -874,15 +786,15 @@ function StatCards({
                 Visits
               </p>
               <p className="text-[17px] font-bold leading-tight text-[#211232]">
-                {loading ? "—" : totals.clicks.toLocaleString()}
+                {loading || !totals.covered ? "—" : totals.clicks.toLocaleString()}
               </p>
             </div>
             <div>
               <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-[#66507f]">
-                Unique
+                Links
               </p>
               <p className="text-[17px] font-bold leading-tight text-[#211232]">
-                {loading ? "—" : totals.unique.toLocaleString()}
+                {loading ? "—" : `${totals.covered}/${summary.totalLinks}`}
               </p>
             </div>
           </div>
@@ -1086,7 +998,7 @@ function TopLinks({
       </div>
 
       {entries.length === 0 ? (
-        <p className={`mt-4 text-[13px] ${SOFT_TEXT}`}>No links yet.</p>
+        <p className={`mt-4 text-[13px] ${SOFT_TEXT}`}>{loading ? "Loading…" : "Ranking unavailable."}</p>
       ) : (
         <ul className="mt-4 space-y-2">
           {entries.map(({ link, clicks }) => {
@@ -1181,42 +1093,35 @@ function RangePicker({
 /* Create a link                                                               */
 /* -------------------------------------------------------------------------- */
 
-function CreateLinkCard({
-  tier,
-  onCreated,
-  onUpgrade,
-}: {
-  tier: string;
-  onCreated: (link: ShortenedLink) => void;
-  onUpgrade: () => void;
-}) {
-  const isPaid = tier === "PAID";
+function CreateLinkCard({ onCreated }: { onCreated: (link: ShortenedLink) => void }) {
+  const { openUpgrade } = useAuth();
   const [url, setUrl] = React.useState("");
-  const [alias, setAlias] = React.useState("");
   const [phase, setPhase] = React.useState<"idle" | "loading" | "success">("idle");
   const [error, setError] = React.useState<string | null>(null);
-  const [aliasError, setAliasError] = React.useState<string | null>(null);
   const [result, setResult] = React.useState<ShortenedLink | null>(null);
   const [copied, setCopied] = React.useState(false);
+  const [copyFailed, setCopyFailed] = React.useState(false);
 
   const reset = () => {
+    setCopyFailed(false);
+    setCopied(false);
     setResult(null);
     setPhase("idle");
     setUrl("");
-    setAlias("");
     setError(null);
-    setAliasError(null);
   };
 
   const handleCopy = async () => {
     if (!result) return;
-    if (await copyToClipboard(result.shortUrl)) {
+    const ok = await copyToClipboard(result.shortUrl);
+    setCopyFailed(!ok);
+    if (ok) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     }
   };
 
-  const handleSubmit = async (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (phase === "loading") return;
 
@@ -1230,41 +1135,20 @@ function CreateLinkCard({
       return;
     }
 
-    const wanted = alias.trim();
-    if (wanted && !isPaid) {
-      setAliasError("Custom aliases are a paid feature.");
-      onUpgrade();
-      return;
-    }
-    if (wanted && !isValidAlias(wanted)) {
-      setAliasError("Use lowercase letters, numbers and hyphens only (3–32 chars).");
-      return;
-    }
-
     setError(null);
-    setAliasError(null);
     setPhase("loading");
     try {
       const link = await shortenUrl({
         url: normalized,
-        alias: wanted || undefined,
+        ...readOptions(event.currentTarget),
       });
       setResult(link);
       setPhase("success");
       onCreated(link);
     } catch (cause) {
       setPhase("idle");
-      if (cause instanceof ApiError) {
-        if (cause.code === "ALIAS_TAKEN") {
-          setAliasError("That alias is already taken — try another.");
-        } else if (cause.code === "ALIAS_FORBIDDEN" || cause.code === "ALIAS_INVALID") {
-          setAliasError(cause.message);
-        } else {
-          setError(cause.message);
-        }
-      } else {
-        setError("Something went wrong. Please try again.");
-      }
+      if (cause instanceof ApiError && cause.code === "PLAN_REQUIRED") openUpgrade("plan");
+      setError(cause instanceof ApiError ? cause.message : "Could not shorten the link.");
     }
   };
 
@@ -1296,9 +1180,10 @@ function CreateLinkCard({
               Your short link is ready
             </p>
             <p aria-live="polite" className="mt-2 break-all text-[18px] font-semibold tracking-tight text-[#211232]">
-              {stripProtocol(result.shortUrl)}
+              <a href={result.shortUrl} target="_blank" rel="noreferrer" className="hover:underline">{stripProtocol(result.shortUrl)}</a>
             </p>
             <p className={`mt-0.5 break-all text-[12px] ${SOFT_TEXT}`}>→ {result.destinationUrl}</p>
+            {copyFailed && <p role="alert" className="text-sm text-rose-700">Clipboard blocked. Copy the link above manually.</p>}
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
             <Button
@@ -1316,7 +1201,7 @@ function CreateLinkCard({
                 </>
               )}
             </Button>
-            <QrCodeDialog
+            <QrCodeDialog id={result.id}
               url={result.shortUrl}
               label={result.shortCode}
               triggerClassName="grid h-10 min-w-10 place-items-center rounded-xl border border-purple-300/60 bg-white/60 px-4 text-[#7c3aed] backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-brand/60 hover:bg-white/80"
@@ -1334,7 +1219,7 @@ function CreateLinkCard({
         <form
           onSubmit={handleSubmit}
           noValidate
-          className="mt-4 grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_300px_auto]"
+          className="mt-4 grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_auto]"
         >
           <div className="grid min-w-0 gap-1.5">
             <label htmlFor="create-url" className="text-[13px] font-medium text-[#211232]/80">
@@ -1373,52 +1258,6 @@ function CreateLinkCard({
             )}
           </div>
 
-          <div className="grid min-w-0 gap-1.5">
-            <label htmlFor="create-alias" className="text-[13px] font-medium text-[#211232]/80">
-              Custom alias{" "}
-              <span className="font-normal text-[#66507f]">(optional{isPaid ? "" : " · paid plan"})</span>
-            </label>
-            <div
-              className={cn(
-                "flex items-stretch rounded-xl border border-purple-300/50 bg-[#EFE6FD]/70 transition-all hover:border-purple-400/60 focus-within:bg-white/85 focus-within:ring-2",
-                aliasError
-                  ? "border-rose-400 focus-within:ring-rose-200"
-                  : "focus-within:border-brand/60 focus-within:ring-brand/25",
-              )}
-            >
-              <span className="flex select-none items-center rounded-l-xl border-r border-purple-300/40 bg-purple-300/20 px-3 text-[13px] text-[#5b4779]">
-                {SHORT_DOMAIN}/
-              </span>
-              <input
-                id="create-alias"
-                value={alias}
-                onChange={(event) => {
-                  setAlias(event.target.value);
-                  if (aliasError) setAliasError(null);
-                }}
-                onClick={() => {
-                  if (!isPaid && !alias) onUpgrade();
-                }}
-                placeholder={isPaid ? "my-alias" : "paid plan required"}
-                spellCheck={false}
-                autoComplete="off"
-                autoCapitalize="none"
-                aria-invalid={Boolean(aliasError)}
-                disabled={phase === "loading"}
-                className="h-10 min-w-0 flex-1 rounded-r-xl bg-transparent px-3 text-sm text-[#211232] placeholder:text-[#8a76ad] focus:outline-none disabled:opacity-50"
-              />
-            </div>
-            {aliasError ? (
-              <p role="alert" className="text-[12px] text-rose-600">
-                {aliasError}
-              </p>
-            ) : (
-              <p className={`text-[12px] ${SOFT_TEXT}`}>
-                {isPaid ? "3–32 chars · a–z, 0–9, -" : "Leave empty, or upgrade to claim your own name."}
-              </p>
-            )}
-          </div>
-
           <div className="grid gap-1.5">
             {/* Spacer aligning the button with the inputs on wide screens. */}
             <span
@@ -1444,6 +1283,7 @@ function CreateLinkCard({
               )}
             </Button>
           </div>
+          <LinkOptions light />
         </form>
       )}
     </section>
@@ -1473,7 +1313,7 @@ function ExpiringSoonCard({ links, now }: { links: ShortenedLink[]; now: number 
         <div className="mt-4 flex flex-1 items-center gap-2.5 rounded-2xl border border-dashed border-ink/15 bg-ink/[0.02] px-4 py-3.5">
           <CalendarCheck className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-hidden="true" />
           <p className={`text-[13px] leading-relaxed ${SOFT_TEXT}`}>
-            Nothing is scheduled to expire — every link keeps working.
+            No active links have an upcoming expiration.
           </p>
         </div>
       ) : (
@@ -1564,10 +1404,10 @@ function PlanUsageCard({
             <div className="flex items-baseline justify-between text-[13px]">
               <span className="font-medium">Links used</span>
               <span className={SOFT_TEXT}>
-                {summary.totalLinks} of {summary.maxLinks}
+                {summary.totalLinks} of {summary.maxLinks < 0 ? "Unlimited" : summary.maxLinks}
               </span>
             </div>
-            <div
+            {summary.maxLinks > 0 && <div
               role="progressbar"
               aria-valuemin={0}
               aria-valuemax={summary.maxLinks}
@@ -1579,7 +1419,7 @@ function PlanUsageCard({
                 className="h-full rounded-full bg-gradient-to-r from-brand to-glow transition-[width] duration-500"
                 style={{ width: `${usedPct}%` }}
               />
-            </div>
+            </div>}
           </div>
 
           <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
@@ -1593,7 +1433,7 @@ function PlanUsageCard({
       {isPaid ? (
         <p className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-[13px] font-medium text-emerald-700">
           <BadgeCheck className="size-4 shrink-0" aria-hidden="true" />
-          Advanced breakdowns &amp; custom aliases unlocked
+          Paid plan active
         </p>
       ) : (
         <Button variant="gradient" className="mt-4 w-full" onClick={onUpgrade}>
@@ -1619,6 +1459,7 @@ function PlanFigure({ label, value }: { label: string; value: number }) {
 /* -------------------------------------------------------------------------- */
 
 function LinkList({
+  onChange, onAnalytics,
   links,
   rows,
   selectedId,
@@ -1627,6 +1468,8 @@ function LinkList({
   onSelect,
 }: {
   links: ShortenedLink[];
+  onChange: (message: string) => void;
+  onAnalytics: (id: number) => void;
   rows: Record<number, LinkAnalytics>;
   selectedId: number | null;
   days: number;
@@ -1635,6 +1478,7 @@ function LinkList({
 }) {
   const [query, setQuery] = React.useState("");
   const [copiedId, setCopiedId] = React.useState<number | null>(null);
+  const [copyFailed, setCopyFailed] = React.useState(false);
   const [showAll, setShowAll] = React.useState(false);
 
   const filtered = React.useMemo(() => {
@@ -1652,7 +1496,9 @@ function LinkList({
   const visible = showAll ? filtered : filtered.slice(0, 2);
 
   const handleCopy = async (link: ShortenedLink) => {
-    if (await copyToClipboard(link.shortUrl)) {
+    const ok = await copyToClipboard(link.shortUrl);
+    setCopyFailed(!ok);
+    if (ok) {
       setCopiedId(link.id);
       window.setTimeout(() => setCopiedId(null), 1800);
     }
@@ -1692,6 +1538,7 @@ function LinkList({
         </div>
       </div>
 
+      {copyFailed && <p role="alert" className="mt-2 text-sm text-rose-700">Clipboard blocked. Open link details to copy the URL manually.</p>}
       {filtered.length === 0 ? (
         <p className={`mt-5 rounded-2xl border border-dashed border-ink/15 px-4 py-6 text-center text-[13px] ${SOFT_TEXT}`}>
           {links.length === 0
@@ -1780,6 +1627,7 @@ function LinkList({
                     <Copy className="size-4" aria-hidden="true" />
                   )}
                 </button>
+                <LinkActions link={link} onChange={onChange} onAnalytics={onAnalytics} />
               </li>
             );
           })}
@@ -1848,7 +1696,7 @@ function SelectedLinkStrip({
       tile: "bg-gradient-to-br from-[#a855f7] to-[#ec4899] text-white",
       label: "Unique visits",
       value: loading ? "—" : (analytics?.uniqueClicks ?? "—").toLocaleString(),
-      sub: "Distinct visitors",
+      sub: analytics ? `${analytics.uniqueWindowSeconds / 3600}h visit window` : "Per-link estimate",
     },
     {
       icon: CalendarClock,
@@ -1982,23 +1830,21 @@ const BREAKDOWNS: { key: keyof AdvancedAnalytics; label: string }[] = [
 ];
 
 function AdvancedSection({
-  tier,
+  allowed,
   days,
   advanced,
   error,
   linkLabel,
   onUpgrade,
 }: {
-  tier: string;
+  allowed: boolean;
   days: number;
   advanced: AdvancedAnalytics | null;
   error: string | null;
   linkLabel: string | null;
   onUpgrade: () => void;
 }) {
-  const isPaid = tier === "PAID";
-
-  if (!isPaid) {
+  if (!allowed) {
     return (
       <section aria-labelledby="advanced-heading">
         <div className={cn(LIGHT_CARD, "border-brand/30 p-6")}>
@@ -2013,12 +1859,7 @@ function AdvancedSection({
               </h2>
               <p className={`mt-1.5 text-sm leading-relaxed ${SOFT_TEXT}`}>
                 Country, device, operating system, browser and referrer
-                breakdowns are a paid feature. The backend answers{" "}
-                <code className="rounded bg-ink/[0.06] px-1.5 py-0.5 text-[12px] text-[#211232]/80">
-                  403
-                </code>{" "}
-                for them on a free plan, so nothing is shown here until the plan
-                changes.
+                breakdowns are unavailable on your current plan.
               </p>
             </div>
             <Button variant="gradient" onClick={onUpgrade}>
@@ -2051,7 +1892,7 @@ function AdvancedSection({
           </h2>
           <p className="mt-0.5 text-sm text-white/70">
             {linkLabel ? <>For <span className="font-medium text-white">{linkLabel}</span> · </> : null}
-            Last {days} days — select another link on the Overview to switch.
+            Last {days} days
           </p>
         </div>
       </div>

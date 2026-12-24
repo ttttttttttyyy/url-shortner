@@ -1,5 +1,6 @@
 "use client";
 
+import LinkOptions, { readOptions } from "./LinkOptions";
 import * as React from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
@@ -18,13 +19,11 @@ import {
 import {
   ApiError,
   copyToClipboard,
-  isValidAlias,
   normalizeUrl,
   relativeTime,
   shortenUrl,
   stripProtocol,
   trackLink,
-  SHORT_DOMAIN,
   type LinkStats,
   type ShortenedLink,
 } from "@/services/api";
@@ -38,8 +37,6 @@ import { cn } from "@/lib/utils";
 
 type Phase = "idle" | "loading" | "success";
 
-const ALIAS_HINT = "3–32 chars · a–z, 0–9, -";
-
 export default function UrlShortener() {
   const reduceMotion = useReducedMotion();
   const { add, links } = useLinks();
@@ -49,12 +46,11 @@ export default function UrlShortener() {
 
   // Shorten tab
   const [url, setUrl] = React.useState("");
-  const [alias, setAlias] = React.useState("");
   const [phase, setPhase] = React.useState<Phase>("idle");
   const [error, setError] = React.useState<string | null>(null);
-  const [aliasError, setAliasError] = React.useState<string | null>(null);
   const [result, setResult] = React.useState<ShortenedLink | null>(null);
   const [copied, setCopied] = React.useState(false);
+  const [copyFailed, setCopyFailed] = React.useState(false);
 
   // Track tab
   const [query, setQuery] = React.useState("");
@@ -64,49 +60,9 @@ export default function UrlShortener() {
 
   const urlRef = React.useRef<HTMLInputElement>(null);
 
-  /* ------------------------------ validation ----------------------------- */
-
-  const validateAlias = (value: string): string | null => {
-    if (value === "") return null;
-    if (!isValidAlias(value)) {
-      return "Use lowercase letters, numbers and hyphens only.";
-    }
-    return null;
-  };
-
-  /* --------------------------- gated controls --------------------------- */
-
-  /**
-   * Custom aliases need an account first and then the PAID tier — the backend
-   * rejects them with a 403 otherwise. Clicking the field asks for whichever
-   * of the two is missing instead of letting a doomed request go out.
-   */
-  const canUseAlias = authStatus === "authenticated" && user?.planTier === "PAID";
-
-  const aliasGate: "signin" | "plan" | null = canUseAlias
-    ? null
-    : authStatus === "loading"
-      ? null
-      : authStatus === "authenticated"
-        ? "plan"
-        : "signin";
-
-  const openAliasGate = () => {
-    if (aliasGate === "signin") openAuth("signin", "alias");
-    else if (aliasGate === "plan") openUpgrade("alias");
-  };
-
-  const aliasHint =
-    aliasError ??
-    (aliasGate === "signin"
-      ? "Sign in to put your own name in the link."
-      : aliasGate === "plan"
-        ? "Custom aliases are a paid feature — choose your tier."
-        : ALIAS_HINT);
-
-  const handleSubmit = async (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (phase === "loading") return;
+    if (phase === "loading" || authStatus === "loading") return;
 
     const normalized = normalizeUrl(url);
     if (!normalized) {
@@ -119,46 +75,28 @@ export default function UrlShortener() {
       return;
     }
 
-    const aliasProblem = canUseAlias ? validateAlias(alias) : null;
-    if (aliasProblem) {
-      setAliasError(aliasProblem);
-      return;
-    }
-
     setError(null);
-    setAliasError(null);
     setPhase("loading");
 
     try {
       const link = await shortenUrl({
         url: normalized,
-        alias: canUseAlias ? alias.trim() || undefined : undefined,
+        ...readOptions(event.currentTarget),
       });
       setResult(link);
       add(link);
       setPhase("success");
     } catch (cause) {
       setPhase("idle");
-      if (cause instanceof ApiError) {
-        if (cause.code === "ALIAS_TAKEN") {
-          setAliasError("That alias is already taken — try another.");
-        } else if (
-          cause.code === "ALIAS_FORBIDDEN" ||
-          cause.code === "ALIAS_INVALID"
-        ) {
-          setAliasError(cause.message);
-        } else {
-          setError(cause.message);
-        }
-      } else {
-        setError("Something went wrong. Please try again.");
-      }
+      if (cause instanceof ApiError && cause.code === "PLAN_REQUIRED") openUpgrade("plan");
+      setError(cause instanceof ApiError ? cause.message : "Could not shorten the link.");
     }
   };
 
   const handleCopy = async () => {
     if (!result) return;
     const ok = await copyToClipboard(result.shortUrl);
+    setCopyFailed(!ok);
     if (ok) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
@@ -166,12 +104,12 @@ export default function UrlShortener() {
   };
 
   const reset = () => {
+    setCopyFailed(false);
+    setCopied(false);
     setResult(null);
     setPhase("idle");
     setUrl("");
-    setAlias("");
     setError(null);
-    setAliasError(null);
     window.setTimeout(() => urlRef.current?.focus(), 60);
   };
 
@@ -247,13 +185,14 @@ export default function UrlShortener() {
                     className="mt-3 break-all text-[19px] font-semibold tracking-tight text-paper sm:text-[22px]"
                     aria-live="polite"
                   >
-                    {stripProtocol(result.shortUrl)}
+                    <a href={result.shortUrl} target="_blank" rel="noreferrer" className="hover:underline">{stripProtocol(result.shortUrl)}</a>
                   </p>
 
                   <p className="mt-1.5 break-all text-[13px] text-muted">
                     → {result.destinationUrl}
                   </p>
 
+                  {copyFailed && <p role="alert" className="mt-2 text-sm text-rose-200">Clipboard blocked. Select the link above to copy it.</p>}
                   <div className="mt-4 flex flex-wrap gap-2.5">
                     <Button
                       variant={copied ? "subtle" : "gradient"}
@@ -271,7 +210,7 @@ export default function UrlShortener() {
                       )}
                     </Button>
 
-                    <QrCodeDialog
+                    <QrCodeDialog id={user ? result.id : undefined}
                       url={result.shortUrl}
                       label={result.shortCode}
                       triggerClassName="grid h-10 min-w-10 place-items-center rounded-xl border border-hairline bg-white/[0.06] px-4 text-paper transition-all hover:-translate-y-0.5 hover:border-white/25 hover:bg-white/[0.1]"
@@ -342,55 +281,13 @@ export default function UrlShortener() {
                   </motion.p>
                 )}
 
-                {/* Alias + submit */}
                 <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-start">
-                  <div className="flex flex-1 items-stretch rounded-xl border border-hairline bg-white/[0.04] transition-all focus-within:border-brand/60 focus-within:ring-2 focus-within:ring-brand/25">
-                    <span className="flex select-none items-center rounded-l-xl border-r border-hairline bg-white/[0.05] px-3.5 text-[13px] text-muted">
-                      {SHORT_DOMAIN}
-                      /
-                    </span>
-                    <input
-                      value={alias}
-                      onChange={(event) => {
-                        setAlias(event.target.value);
-                        if (aliasError) setAliasError(null);
-                      }}
-                      onBlur={(event) => {
-                        if (canUseAlias) {
-                          setAliasError(validateAlias(event.target.value));
-                        }
-                      }}
-                      onClick={openAliasGate}
-                      readOnly={!canUseAlias}
-                      aria-readonly={!canUseAlias}
-                      placeholder={
-                        aliasGate === "signin"
-                          ? "sign in to use your own name"
-                          : aliasGate === "plan"
-                            ? "paid plan required"
-                            : "custom-alias (optional)"
-                      }
-                      aria-label="Custom alias (optional)"
-                      aria-invalid={Boolean(aliasError)}
-                      aria-describedby={aliasError ? "alias-error" : "alias-hint"}
-                      disabled={phase === "loading"}
-                      spellCheck={false}
-                      autoComplete="off"
-                      autoCapitalize="none"
-                      className={cn(
-                        "h-12 min-w-0 flex-1 rounded-r-xl bg-transparent px-3.5 text-[15px] text-paper",
-                        "placeholder:text-muted/70 focus:outline-none disabled:opacity-50",
-                        aliasError && "placeholder:text-rose-200/60",
-                        !canUseAlias && "cursor-pointer",
-                      )}
-                    />
-                  </div>
-
+                  <LinkOptions />
                   <Button
                     type="submit"
                     variant="gradient"
                     size="lg"
-                    disabled={phase === "loading"}
+                    disabled={phase === "loading" || authStatus === "loading"}
                     className="h-12 w-full shrink-0 sm:w-auto"
                   >
                     {phase === "loading" ? (
@@ -406,17 +303,6 @@ export default function UrlShortener() {
                     )}
                   </Button>
                 </div>
-
-                <p
-                  id={aliasError ? "alias-error" : "alias-hint"}
-                  role={aliasError ? "alert" : undefined}
-                  className={cn(
-                    "mt-2 text-[12px]",
-                    aliasError ? "text-rose-300" : "text-muted/70",
-                  )}
-                >
-                  {aliasHint}
-                </p>
 
                 <span className="sr-only" aria-live="polite">
                   {phase === "loading" ? "Shortening your link" : ""}
@@ -453,7 +339,7 @@ export default function UrlShortener() {
                     setQuery(event.target.value);
                     if (trackError) setTrackError(null);
                   }}
-                  placeholder="shortly.app/gh-repo"
+                  placeholder="Paste a short link or code"
                   aria-label="Short link to look up"
                   spellCheck={false}
                   disabled={tracking}
@@ -517,7 +403,7 @@ export default function UrlShortener() {
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="truncate text-sm font-medium text-paper">
-                      {stripProtocol(stats.link.shortUrl)}
+                      <a href={stats.link.shortUrl} target="_blank" rel="noreferrer" className="hover:underline">{stripProtocol(stats.link.shortUrl)}</a>
                     </p>
                     <span className="rounded-full bg-brand/15 px-2.5 py-1 text-[11px] font-semibold text-brand-soft">
                       {stats.link.effectiveStatus ?? "—"}
@@ -588,8 +474,7 @@ function TrackGate({
       {!loading && (
         <>
           <p className="mx-auto mt-1.5 max-w-md text-[13px] text-muted">
-            The backend only lists a signed-in user&apos;s links, so a lookup
-            needs an account. Nothing about your links is kept in this browser.
+            Look up links you created while signed in to this account.
           </p>
           <Button variant="gradient" className="mt-5" onClick={onSignIn}>
             Sign in

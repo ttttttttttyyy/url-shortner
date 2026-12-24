@@ -64,9 +64,9 @@ export interface ShortenedLink {
   destinationUrl: string;
   createdAt: string;
   expiresAt?: string | null;
-  effectiveStatus?: string;
+  effectiveStatus?: OwnerStatus | "EXPIRED";
   /** Stored row status: `ACTIVE` | `DISABLED` | `BLOCKED`. */
-  status?: string;
+  status?: OwnerStatus;
   /** `true` when the owner chose the short code — a paid feature. */
   customAlias?: boolean;
   updatedAt?: string;
@@ -74,8 +74,32 @@ export interface ShortenedLink {
 
 export interface ShortenRequest {
   url: string;
-  /** Optional vanity slug, lowercase `a-z 0-9 -`. */
   alias?: string;
+  password?: string;
+  expiresAt?: string;
+}
+
+export type OwnerStatus = "ACTIVE" | "DISABLED" | "BLOCKED";
+export interface LinkDetail extends Required<ShortenedLink> {
+  passwordProtected: boolean;
+}
+export interface UpdateLinkRequest extends Partial<ShortenRequest> {
+  active?: boolean;
+  clearExpiry?: boolean;
+  clearPassword?: boolean;
+}
+export interface AccountPlan {
+  plan: "FREE" | "PAID";
+  active: boolean;
+  startedAt: string | null;
+  endsAt: string | null;
+  entitlements: {
+    maxLinks: number;
+    customAliases: boolean;
+    passwordProtection: boolean;
+    advancedAnalytics: boolean;
+    adFreeRedirects: boolean;
+  };
 }
 
 /**
@@ -180,7 +204,6 @@ export type ApiErrorCode =
   | "INVALID_INPUT"
   | "ALIAS_TAKEN"
   | "ALIAS_INVALID"
-  | "ALIAS_FORBIDDEN"
   | "NOT_FOUND"
   | "AUTH_REQUIRED"
   | "INVALID_CREDENTIALS"
@@ -188,6 +211,8 @@ export type ApiErrorCode =
   | "INCORRECT_PASSWORD"
   | "EMAIL_TAKEN"
   | "PLAN_REQUIRED"
+  | "FORBIDDEN"
+  | "CONFLICT"
   | "RATE_LIMITED"
   | "SERVER"
   | "NETWORK";
@@ -210,14 +235,52 @@ export class ApiError extends Error {
 /** Local dev backend; override with `NEXT_PUBLIC_API_BASE_URL`. */
 const DEFAULT_BASE_URL = "http://localhost:10004";
 
-const BASE_URL = (
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? DEFAULT_BASE_URL
-).replace(/\/+$/, "");
+const BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
 
 /** Host shown in the custom-alias prefix, e.g. `localhost:10004`. */
-export const SHORT_DOMAIN = stripProtocol(
-  process.env.NEXT_PUBLIC_SHORT_DOMAIN || BASE_URL,
-);
+const configuredDomain = (process.env.NEXT_PUBLIC_SHORT_DOMAIN || BASE_URL).replace(/\/+$/, "");
+const shortOrigin = /^https?:\/\//i.test(configuredDomain)
+  ? configuredDomain
+  : `${BASE_URL.startsWith("http://") ? "http" : "https"}://${configuredDomain}`;
+export const SHORT_DOMAIN = stripProtocol(shortOrigin);
+
+export function publicShortUrl(code: string) {
+  return `${shortOrigin}/${encodeURIComponent(code)}`;
+}
+
+/** Called only by the Next.js public route. Never follow a visitor redirect
+ * on the server, or send account credentials to the short-link resolver. */
+export async function resolveShortLink(code: string, request: Request) {
+  const target = new URL(`/${code}`, process.env.SHORTLY_RESOLVER_ORIGIN || BASE_URL);
+  const incoming = new URL(request.url);
+  if (target.origin === incoming.origin) throw new Error("Set SHORTLY_RESOLVER_ORIGIN to Spring.");
+  for (const key of ["access", "continue"]) {
+    const value = incoming.searchParams.get(key);
+    if (value) target.searchParams.set(key, value);
+  }
+  const headers = new Headers();
+  for (const key of ["user-agent", "referer"]) {
+    const value = request.headers.get(key);
+    if (value) headers.set(key, value);
+  }
+  const cookies = request.headers
+    .get("cookie")
+    ?.split(/;\s*/)
+    .filter((cookie) => /^SHORTLY_(LINK_ACCESS|AD_CONTINUE)=/.test(cookie));
+  if (cookies?.length) headers.set("cookie", cookies.join("; "));
+  // Only enable behind an ingress that overwrites X-Real-IP.
+  const ip = request.headers.get("x-real-ip");
+  if (process.env.SHORTLY_TRUST_INGRESS === "true" && ip && /^[\da-f:.]+$/i.test(ip)) {
+    headers.set("x-forwarded-for", ip);
+  }
+  return fetch(target, {
+    method: request.method,
+    headers,
+    cache: "no-store",
+    redirect: "manual",
+    signal: AbortSignal.timeout(15000),
+  });
+}
 
 /* -------------------------------------------------------------------------- */
 /* Public API                                                                  */
@@ -227,7 +290,7 @@ export const SHORT_DOMAIN = stripProtocol(
  * Create a short link. Returns the backend's `201` body unchanged.
  *
  * @throws {ApiError} INVALID_URL | ALIAS_INVALID | ALIAS_TAKEN |
- *                    ALIAS_FORBIDDEN | RATE_LIMITED | NETWORK
+ *                    PLAN_REQUIRED | RATE_LIMITED | NETWORK
  */
 export async function shortenUrl(req: ShortenRequest): Promise<ShortenedLink> {
   const normalized = normalizeUrl(req.url);
@@ -239,31 +302,18 @@ export async function shortenUrl(req: ShortenRequest): Promise<ShortenedLink> {
     );
   }
 
-  const alias = req.alias?.trim();
-  if (alias !== undefined && alias !== "") {
-    if (!isValidAlias(alias)) {
-      throw new ApiError(
-        "Aliases may only contain lowercase letters, numbers and hyphens (3–32 characters).",
-        422,
-        "ALIAS_INVALID",
-      );
-    }
-  }
+  validateOptions(req, true);
 
   const response = await http("POST", "/api/v1/links", {
+    ...req,
     url: normalized,
-    alias: alias || null,
   });
 
   if (response.status === 409) {
     throw await problem(response, "That alias is already taken.", "ALIAS_TAKEN");
   }
   if (response.status === 403) {
-    throw await problem(
-      response,
-      "Custom aliases require the paid plan.",
-      "ALIAS_FORBIDDEN",
-    );
+    throw await problem(response, "Check your plan limits and permissions.", "PLAN_REQUIRED");
   }
   if (response.status === 429) {
     throw await problem(
@@ -288,20 +338,7 @@ export async function shortenUrl(req: ShortenRequest): Promise<ShortenedLink> {
  * @throws {ApiError} AUTH_REQUIRED | SERVER | NETWORK
  */
 export async function listRecentLinks(limit = 6): Promise<ShortenedLink[]> {
-  const response = await http("GET", `/api/v1/links?page=0&size=${limit}`);
-  if (response.status === 401) {
-    throw await problem(
-      response,
-      "Sign in to see your links.",
-      "AUTH_REQUIRED",
-    );
-  }
-  if (!response.ok) {
-    throw await problem(response, "Could not load your links.");
-  }
-
-  const payload = (await readJson(response)) as { items?: ShortenedLink[] };
-  return (payload.items ?? []).slice(0, limit);
+  return (await fetchDashboard(limit)).items;
 }
 
 /**
@@ -312,13 +349,10 @@ export async function listRecentLinks(limit = 6): Promise<ShortenedLink[]> {
  */
 export async function deleteLink(id: number): Promise<void> {
   const response = await http("DELETE", `/api/v1/links/${id}`);
-  if (response.status === 404) return;
   if (!response.ok) {
     throw await problem(
       response,
-      response.status === 401
-        ? "Sign in to delete your links."
-        : "Could not delete that link.",
+      response.status === 401 ? "Sign in to delete your links." : "Could not delete that link.",
       response.status === 401 ? "AUTH_REQUIRED" : "SERVER",
     );
   }
@@ -329,32 +363,16 @@ export async function deleteLink(id: number): Promise<void> {
  * Powers the "Track & Manage" tab.
  */
 export async function trackLink(query: string): Promise<LinkStats> {
-  const code = query.trim().replace(/^.*\//, "").toLowerCase();
+  const code = shortCodeFrom(query);
   if (!code) {
     throw new ApiError("Enter a short link or code to look up.", 400, "NOT_FOUND");
   }
 
-  const response = await http("GET", "/api/v1/links?page=0&size=100");
-  if (response.status === 401) {
-    throw new ApiError(
-      "Looking a link up needs an account — the backend only lists a signed-in user's links.",
-      401,
-      "AUTH_REQUIRED",
-    );
+  for await (const page of ownedPages()) {
+    const match = page.items.find((item) => item.shortCode === code);
+    if (match) return withAnalytics(match);
   }
-  if (!response.ok) {
-    throw await problem(response, "Could not load your links.");
-  }
-
-  const payload = (await readJson(response)) as { items?: ShortenedLink[] };
-  const match = (payload.items ?? []).find(
-    (item) => item.shortCode.toLowerCase() === code,
-  );
-  if (!match) {
-    throw new ApiError(`No link found for "${code}".`, 404, "NOT_FOUND");
-  }
-
-  return withAnalytics(match);
+  throw new ApiError(`No link found for "${code}".`, 404, "NOT_FOUND");
 }
 
 /* -------------------------------------------------------------------------- */
@@ -364,29 +382,361 @@ export async function trackLink(query: string): Promise<LinkStats> {
 /** Normalises pasted input. Returns `null` when it cannot be a URL. */
 export function normalizeUrl(raw: string): string | null {
   const value = raw.trim();
-  if (!value || /\s/.test(value)) return null;
-
-  const withProtocol = /^[a-z][a-z0-9+.-]*:\/\//i.test(value)
-    ? value
-    : `https://${value}`;
-
-  let parsed: URL;
+  const authority = /^https?:\/\/([^/?#]+)/i.exec(value)?.[1];
+  if (
+    !authority ||
+    /[^\x21-\x7e]|[@%]/.test(authority) ||
+    value.length > 2048 ||
+    /[\s\\<>"{}|^`]|%(?![\da-f]{2})/i.test(value)
+  )
+    return null;
   try {
-    parsed = new URL(withProtocol);
+    const parsed = new URL(value);
+    if (parsed.port === "0" || parsed.username || parsed.password) return null;
+    const host = parsed.hostname.replace(/\.$/, "");
+    if (
+      !host.startsWith("[") &&
+      !host.split(".").every((part) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(part))
+    )
+      return null;
+    const short = new URL(shortOrigin);
+    if (
+      parsed.protocol === short.protocol &&
+      host === short.hostname.replace(/\.$/, "") &&
+      parsed.port === short.port
+    )
+      return null;
+    if (value.replace(/[^\x00-\x7f]+/g, encodeURIComponent).length > 2048) return null;
+    return value;
   } catch {
     return null;
   }
-
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
-  if (!parsed.hostname.includes(".")) return null;
-  if (parsed.hostname.endsWith(".")) return null;
-
-  return parsed.toString();
 }
+
+export const MAX_ALIAS = Number(process.env.NEXT_PUBLIC_SHORT_CODE_MAX_LENGTH || 32);
+const RESERVED = new Set(
+  "api admin actuator auth billing contact health login logout metrics privacy qr register report static terms verify".split(
+    " ",
+  ),
+);
 
 /** Client-side mirror of the backend alias rule (FR-08). */
 export function isValidAlias(alias: string): boolean {
-  return /^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])?$/.test(alias);
+  if (
+    typeof window !== "undefined" &&
+    window.location.origin === shortOrigin &&
+    alias === "dashboard"
+  )
+    return false;
+  return (
+    alias.length <= MAX_ALIAS &&
+    /^[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$/i.test(alias) &&
+    !RESERVED.has(alias.toLowerCase())
+  );
+}
+
+export function shortCodeFrom(input: string) {
+  const raw = input.trim().split(/[?#]/)[0];
+  const match = /^(?:(?:https?:\/\/)?([^/]+)\/|\/)?([A-Za-z0-9_-]{1,32})\/?$/i.exec(raw);
+  if (!match) return "";
+  if (match[1] && match[1].toLowerCase() !== SHORT_DOMAIN.toLowerCase()) return "";
+  return match[2];
+}
+
+export function verifyLink(code: string, password: string) {
+  return request<{ accessToken: string; redirectUrl: string; expiresIn: number }>(
+    "POST",
+    `/links/${encodeURIComponent(code)}/verify`,
+    { password },
+  );
+}
+
+export const reportReasons = {
+  spam: "Spam",
+  phishing: "Phishing",
+  malware: "Malware",
+  abuse: "Abuse",
+  inappropriate: "Inappropriate content",
+  other: "Other",
+};
+
+export function reportLink(input: string, reason: string, details: string) {
+  const code = shortCodeFrom(input);
+  if (!code || !Object.hasOwn(reportReasons, reason) || details.length > 1000) {
+    throw new ApiError(
+      "Enter a valid short code, reason and up to 1,000 characters of details.",
+      400,
+      "INVALID_INPUT",
+    );
+  }
+  return request<{ reportId: number | null; status: "OPEN" | "ALREADY_REPORTED" }>(
+    "POST",
+    `/links/${code}/reports`,
+    { reason, details: details.trim() || undefined },
+  );
+}
+
+export function expiryLimit(guest: boolean) {
+  const max = Number(process.env.NEXT_PUBLIC_LINK_MAX_EXPIRATION_DAYS || 3650);
+  const retention = Number(process.env.NEXT_PUBLIC_GUEST_LINK_RETENTION_DAYS || 30);
+  return guest && retention > 0 ? Math.min(max, retention) : max;
+}
+
+function validateOptions(input: UpdateLinkRequest, creating: boolean) {
+  if (input.alias !== undefined && !isValidAlias(input.alias)) {
+    throw new ApiError(
+      `Use a non-reserved alias of 1–${MAX_ALIAS} letters or digits, with - or _ only inside.`,
+      422,
+      "ALIAS_INVALID",
+    );
+  }
+  const password = input.password;
+  if (
+    password !== undefined &&
+    (!password.trim() ||
+      (creating && password.length < 8) ||
+      new TextEncoder().encode(password).length > 128)
+  ) {
+    throw new ApiError(
+      `Use a non-blank password${creating ? " of at least 8 characters" : ""} (maximum 128 bytes).`,
+      400,
+      "INVALID_INPUT",
+    );
+  }
+  if (input.expiresAt) {
+    const delta = Date.parse(input.expiresAt) - Date.now();
+    const max = expiryLimit(creating && !accessToken);
+    if (!Number.isFinite(delta) || delta <= 0 || delta > max * 86400000) {
+      throw new ApiError(`Choose a future expiration within ${max} days.`, 422, "INVALID_INPUT");
+    }
+  }
+}
+
+export function getLink(id: number) {
+  return request<LinkDetail>("GET", `/links/${id}`);
+}
+
+export function updateLink(id: number, changes: UpdateLinkRequest) {
+  validateOptions(changes, false);
+  if (changes.url !== undefined && !normalizeUrl(changes.url)) {
+    throw new ApiError(
+      "Enter a valid HTTP or HTTPS destination without credentials.",
+      422,
+      "INVALID_URL",
+    );
+  }
+  return request<LinkDetail>("PATCH", `/links/${id}`, changes);
+}
+
+export async function getQr(id: number) {
+  const response = await http("GET", `/api/v1/links/${id}/qr`);
+  if (!response.ok) throw await problem(response, "Unable to load the QR code.");
+  return URL.createObjectURL(await response.blob());
+}
+
+export function getPlan() {
+  return request<AccountPlan>("GET", "/account/plan");
+}
+
+export function getUsage() {
+  return request<{ used: number; limit: number; unlimited: boolean; remaining: number }>(
+    "GET",
+    "/account/usage",
+  );
+}
+
+export function getProfile() {
+  return request<UserProfile>("GET", "/auth/me");
+}
+
+export const metricLabels = {
+  totalUsers: "Total users",
+  activeUsers: "Active users",
+  disabledUsers: "Disabled users",
+  totalLinks: "Total links",
+  activeLinks: "Active links",
+  disabledLinks: "Disabled links",
+  blockedLinks: "Blocked links",
+  deletedLinks: "Deleted links",
+  expiredLinks: "Expired links",
+  totalClicks: "Total clicks",
+  clicksLast30Days: "Clicks · last 30 days",
+  openReports: "Open reports",
+};
+export function getMetrics() {
+  return request<Record<keyof typeof metricLabels, number>>("GET", "/admin/metrics");
+}
+
+export const auditActions = [
+  "ACCOUNT_REGISTERED",
+  "USER_STATUS_CHANGED",
+  "LINK_MODERATED",
+  "REPORT_SUBMITTED",
+  "REPORT_RESOLVED",
+  "SUBSCRIPTION_ACTIVATED",
+  "SUBSCRIPTION_CANCELED",
+  "PROFILE_UPDATED",
+  "PASSWORD_CHANGED",
+  "EMAIL_VERIFICATION_SENT",
+  "EMAIL_VERIFIED",
+  "EMAIL_CHANGE_REQUESTED",
+  "EMAIL_CHANGED",
+  "PASSWORD_RESET_REQUESTED",
+  "PASSWORD_RESET_COMPLETED",
+] as const;
+export const moderationStatuses = ["ACTIVE", "DISABLED", "BLOCKED", "DELETED"] as const;
+export const reportStatuses = ["OPEN", "RESOLVED", "DISMISSED"] as const;
+
+export interface AdminRows {
+  users: {
+    id: number;
+    displayName: string | null;
+    email: string;
+    createdAt: string;
+    role: "USER" | "ADMIN";
+    status: "ACTIVE" | "DISABLED";
+  };
+  links: {
+    id: number;
+    shortCode: string;
+    ownerId: number | null;
+    destinationUrl: string;
+    status: (typeof moderationStatuses)[number];
+    createdAt: string;
+    expiresAt: string | null;
+  };
+  reports: {
+    id: number;
+    linkId: number;
+    reason: string;
+    details: string | null;
+    status: (typeof reportStatuses)[number];
+    createdAt: string;
+    resolvedAt: string | null;
+    resolvedBy: number | null;
+  };
+  audit: {
+    id: number;
+    actorId: number | null;
+    action: (typeof auditActions)[number];
+    occurredAt: string;
+    targetId: number | null;
+    targetType: string;
+    details: string | null;
+  };
+}
+
+interface AdminPage<T> {
+  items: T[];
+  page: number;
+  size: number;
+  pages: number;
+  total: number;
+}
+
+export type AdminFilter = Partial<Record<"status" | "actorId" | "action" | "targetType", string>>;
+export function getAdminPage<K extends keyof AdminRows>(
+  section: K,
+  page: number,
+  filter: AdminFilter,
+  size = DASHBOARD_PAGE_SIZE,
+) {
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
+  for (const [key, value] of Object.entries(filter)) {
+    if (value) params.set(key, value);
+  }
+  return request<AdminPage<AdminRows[K]>>("GET", `/admin/${section}?${params}`);
+}
+
+/** Reports contain only a link ID. The single-link endpoint is owner-only,
+ * so look up the matching admin row on demand, stopping when the dialog closes. */
+export async function getReportedLink(linkId: number, signal: AbortSignal) {
+  for (let page = 0; ; page++) {
+    signal.throwIfAborted();
+    const result = await getAdminPage("links", page, {}, 100);
+    signal.throwIfAborted();
+    const link = result.items.find((item) => item.id === linkId);
+    if (link) return link;
+    if (page + 1 >= result.pages || !result.items.length) break;
+  }
+  throw new ApiError("The reported link could not be found.", 404, "NOT_FOUND");
+}
+
+type AdminChanges = {
+  users: AdminRows["users"]["status"];
+  links: "ACTIVE" | "BLOCKED";
+  reports: "RESOLVED" | "DISMISSED";
+};
+
+export function setAdminStatus<K extends keyof AdminChanges>(
+  section: K,
+  id: number,
+  status: AdminChanges[K],
+) {
+  return request<AdminPage<AdminRows[K]>>("PATCH", `/admin/${section}/${id}/status`, { status });
+}
+
+interface PlanOffer {
+  plan: AccountPlan["plan"];
+  amount: string;
+  currency: string;
+  features: string[];
+}
+
+export function getPlans() {
+  return request<{ plans: PlanOffer[] }>("GET", "/billing/plans");
+}
+
+interface Checkout {
+  orderId: string;
+  approvalUrl: string | null;
+  status: string;
+}
+
+const orderPattern = /^[A-Za-z0-9-]{1,64}$/;
+const pendingKey = (order: string) => `shortly:paypal:${order}`;
+
+export async function startCheckout(userId: number) {
+  const { approvalUrl, orderId } = await request<Checkout>("POST", "/billing/checkout");
+  const url = approvalUrl && new URL(approvalUrl);
+  if (
+    !url ||
+    url.protocol !== "https:" ||
+    !/(^|\.)paypal\.com$/i.test(url.hostname) ||
+    !orderId ||
+    !orderPattern.test(orderId)
+  ) {
+    throw new Error("PayPal did not return a valid approval link.");
+  }
+  // Keep only the order correlation in this tab. Never store access tokens.
+  sessionStorage.setItem(pendingKey(orderId), String(userId));
+  window.location.assign(url.href);
+}
+
+const captures = new Map<string, Promise<void>>();
+
+export async function captureCheckout(orderId: string, userId: number) {
+  if (!orderPattern.test(orderId)) throw new Error("The PayPal order token is missing or invalid.");
+  const key = pendingKey(orderId);
+  const pending = sessionStorage.getItem(key);
+  if (pending === `captured:${userId}`) return;
+  if (pending !== String(userId)) {
+    throw new Error("Return to the browser tab and account that started this order.");
+  }
+  // Strict Mode, retries and reloads must not charge an already captured order.
+  let capture = captures.get(key);
+  if (!capture) {
+    capture = request<Checkout>("POST", "/billing/capture", { orderId })
+      .then((result) => {
+        if (result.status !== "COMPLETED" || result.orderId !== orderId) {
+          throw new Error("PayPal has not confirmed this order.");
+        }
+        sessionStorage.setItem(key, `captured:${userId}`);
+      })
+      .finally(() => captures.delete(key));
+    captures.set(key, capture);
+  }
+  return capture;
 }
 
 /** Removes `http(s)://` so a short link reads compactly. */
@@ -491,6 +841,15 @@ export function setAccessToken(token: string | null): void {
   accessToken = token;
 }
 
+/** Keep the provider in sync when an API request has to renew a session. */
+let rotationListener: ((session: AuthSession | null) => void) | undefined;
+export function onSessionRotation(listener: (session: AuthSession | null) => void) {
+  rotationListener = listener;
+  return () => {
+    rotationListener = undefined;
+  };
+}
+
 /* -------------------------------------------------------------------------- */
 /* HTTP                                                                        */
 /* -------------------------------------------------------------------------- */
@@ -511,7 +870,14 @@ async function http(
 
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
+  const anonymous =
+    path.endsWith("/verify") ||
+    path === "/api/v1/billing/plans" ||
+    /^\/api\/v1\/auth\/(refresh|login|logout|register|verify-email$|verify-email\/resend|password-reset)/.test(
+      path,
+    );
+  const token = anonymous ? null : accessToken;
+  if (token) headers["Authorization"] = `Bearer ${token}`;
 
   const hasBody = body !== undefined;
   let response: Response;
@@ -534,20 +900,12 @@ async function http(
   // Expired access token: rotate the session once and replay the request.
   // The credential routes are excluded because they are the ones that can
   // legitimately answer 401 — replaying them would loop or mask a bad password.
-  const CREDENTIAL_ROUTES = [
-    "/api/v1/auth/refresh",
-    "/api/v1/auth/login",
-    "/api/v1/auth/register",
-    "/api/v1/auth/logout",
-    "/api/v1/auth/verify-email",
-    "/api/v1/auth/password-reset",
-  ];
-  const isCredentialRoute = CREDENTIAL_ROUTES.some((route) =>
-    path.startsWith(route),
-  );
-  if (response.status === 401 && accessToken && !retried && !isCredentialRoute) {
-    const rotated = await refreshSession();
-    if (rotated) return http(method, path, body, true);
+  if (response.status === 401 && token && accessToken && !retried) {
+    if (token === accessToken) {
+      const session = await refreshSession();
+      rotationListener?.(session);
+    }
+    if (accessToken) return http(method, path, body, true);
   }
 
   return response;
@@ -572,30 +930,42 @@ async function problem(
   }
 
   const status = response.status;
-  const mapped: ApiErrorCode =
-    code ??
-    (status === 401
-      ? "AUTH_REQUIRED"
-      : status === 404
-        ? "NOT_FOUND"
-        : status === 429
-          ? "RATE_LIMITED"
-          : status >= 500
-            ? "SERVER"
-            : "NETWORK");
+  const defaults: Record<number, ApiErrorCode> = {
+    400: "INVALID_INPUT",
+    401: "AUTH_REQUIRED",
+    403: "FORBIDDEN",
+    404: "NOT_FOUND",
+    409: "CONFLICT",
+    422: "INVALID_INPUT",
+    429: "RATE_LIMITED",
+  };
+  const mapped = code && code !== "SERVER" ? code : (defaults[status] ?? "SERVER");
+  const wait = response.headers.get("Retry-After");
+  const retry =
+    status === 429
+      ? wait && /^\d+$/.test(wait)
+        ? ` Retry in ${wait} seconds.`
+        : " Please wait before retrying."
+      : "";
+  return new ApiError((detail || fallback) + retry, status, mapped);
+}
 
-  return new ApiError(detail || fallback, status, mapped);
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const response = await http(method, `/api/v1${path}`, body);
+  if (!response.ok)
+    throw await problem(response, `Request failed (${response.status}). Please try again.`);
+  return (await readJson(response)) as T;
+}
+
+export function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : "Something went wrong. Please try again.";
 }
 
 async function readJson(response: Response): Promise<unknown> {
   try {
     return await response.json();
   } catch {
-    throw new ApiError(
-      "The backend returned an unreadable response.",
-      0,
-      "SERVER",
-    );
+    throw new ApiError("The backend returned an unreadable response.", 0, "SERVER");
   }
 }
 
@@ -620,9 +990,7 @@ export interface PasswordResetInput {
  * Creates an account and sends a verification code. No session is returned:
  * call `verifyEmail(email, code)` next to sign in.
  */
-export async function registerAccount(
-  input: SignUpInput,
-): Promise<UserProfile> {
+export async function registerAccount(input: SignUpInput): Promise<UserProfile> {
   const email = input.email.trim();
   const password = input.password;
   const displayName = input.displayName?.trim();
@@ -631,18 +999,10 @@ export async function registerAccount(
     throw new ApiError("Enter a valid email address.", 400, "INVALID_INPUT");
   }
   if (password.length < 8 || password.length > 72) {
-    throw new ApiError(
-      "Passwords must be between 8 and 72 characters.",
-      400,
-      "INVALID_INPUT",
-    );
+    throw new ApiError("Passwords must be between 8 and 72 characters.", 400, "INVALID_INPUT");
   }
   if (displayName && displayName.length > 80) {
-    throw new ApiError(
-      "Your name must be 80 characters or fewer.",
-      400,
-      "INVALID_INPUT",
-    );
+    throw new ApiError("Your name must be 80 characters or fewer.", 400, "INVALID_INPUT");
   }
   const response = await http("POST", "/api/v1/auth/register", {
     email,
@@ -651,11 +1011,7 @@ export async function registerAccount(
   });
 
   if (response.status === 409) {
-    throw await problem(
-      response,
-      "That email is already registered.",
-      "EMAIL_TAKEN",
-    );
+    throw await problem(response, "That email is already registered.", "EMAIL_TAKEN");
   }
   if (response.status === 429) {
     throw await problem(
@@ -672,10 +1028,7 @@ export async function registerAccount(
 }
 
 /** Exchanges the email + six-digit code for a real session. */
-export async function verifyEmail(
-  email: string,
-  code: string,
-): Promise<AuthSession> {
+export async function verifyEmail(email: string, code: string): Promise<AuthSession> {
   const normalized = email.trim();
   const value = code.trim();
 
@@ -683,11 +1036,7 @@ export async function verifyEmail(
     throw new ApiError("Enter a valid email address.", 400, "INVALID_INPUT");
   }
   if (!isCode(value)) {
-    throw new ApiError(
-      "Enter the 6-digit verification code we sent you.",
-      400,
-      "INVALID_INPUT",
-    );
+    throw new ApiError("Enter the 6-digit verification code we sent you.", 400, "INVALID_INPUT");
   }
 
   const response = await http("POST", "/api/v1/auth/verify-email", {
@@ -703,11 +1052,7 @@ export async function verifyEmail(
     );
   }
   if (response.status === 429) {
-    throw await problem(
-      response,
-      "Too many code attempts. Try again in a minute.",
-      "RATE_LIMITED",
-    );
+    throw await problem(response, "Too many code attempts. Try again in a minute.", "RATE_LIMITED");
   }
   if (!response.ok) {
     throw await problem(response, "Could not verify your email.", "SERVER");
@@ -728,11 +1073,7 @@ export async function resendVerificationCode(email: string): Promise<void> {
   });
 
   if (response.status === 429) {
-    throw await problem(
-      response,
-      "Please wait before requesting another code.",
-      "RATE_LIMITED",
-    );
+    throw await problem(response, "Please wait before requesting another code.", "RATE_LIMITED");
   }
   if (!response.ok) {
     throw await problem(response, "Could not resend the code.", "SERVER");
@@ -740,10 +1081,7 @@ export async function resendVerificationCode(email: string): Promise<void> {
 }
 
 /** Signs in with email and password. */
-export async function loginAccount(
-  email: string,
-  password: string,
-): Promise<AuthSession> {
+export async function loginAccount(email: string, password: string): Promise<AuthSession> {
   const trimmed = email.trim();
   if (!isEmail(trimmed)) {
     throw new ApiError("Enter a valid email address.", 400, "INVALID_INPUT");
@@ -758,11 +1096,7 @@ export async function loginAccount(
   });
 
   if (response.status === 401) {
-    throw await problem(
-      response,
-      "That email and password don't match.",
-      "INVALID_CREDENTIALS",
-    );
+    throw await problem(response, "That email and password don't match.", "INVALID_CREDENTIALS");
   }
   if (response.status === 429) {
     throw await problem(
@@ -813,11 +1147,7 @@ export async function resendPasswordReset(email: string): Promise<void> {
   });
 
   if (response.status === 429) {
-    throw await problem(
-      response,
-      "Please wait before requesting another code.",
-      "RATE_LIMITED",
-    );
+    throw await problem(response, "Please wait before requesting another code.", "RATE_LIMITED");
   }
   if (!response.ok) {
     throw await problem(response, "Could not resend the code.", "SERVER");
@@ -825,9 +1155,7 @@ export async function resendPasswordReset(email: string): Promise<void> {
 }
 
 /** Sets a new password using the emailed code. */
-export async function confirmPasswordReset(
-  input: PasswordResetInput,
-): Promise<void> {
+export async function confirmPasswordReset(input: PasswordResetInput): Promise<void> {
   const email = input.email.trim();
   const code = input.code.trim();
   const newPassword = input.newPassword;
@@ -836,18 +1164,10 @@ export async function confirmPasswordReset(
     throw new ApiError("Enter a valid email address.", 400, "INVALID_INPUT");
   }
   if (!isCode(code)) {
-    throw new ApiError(
-      "Enter the 6-digit code we sent you.",
-      400,
-      "INVALID_INPUT",
-    );
+    throw new ApiError("Enter the 6-digit code we sent you.", 400, "INVALID_INPUT");
   }
   if (newPassword.length < 8 || newPassword.length > 72) {
-    throw new ApiError(
-      "Passwords must be between 8 and 72 characters.",
-      400,
-      "INVALID_INPUT",
-    );
+    throw new ApiError("Passwords must be between 8 and 72 characters.", 400, "INVALID_INPUT");
   }
 
   const response = await http("POST", "/api/v1/auth/password-reset/confirm", {
@@ -864,11 +1184,7 @@ export async function confirmPasswordReset(
     );
   }
   if (response.status === 429) {
-    throw await problem(
-      response,
-      "Too many code attempts. Try again in a minute.",
-      "RATE_LIMITED",
-    );
+    throw await problem(response, "Too many code attempts. Try again in a minute.", "RATE_LIMITED");
   }
   if (!response.ok) {
     throw await problem(response, "Could not reset your password.", "SERVER");
@@ -936,9 +1252,7 @@ export interface ProfileUpdate {
  *
  * @throws {ApiError} INVALID_INPUT | EMAIL_TAKEN | AUTH_REQUIRED | SERVER
  */
-export async function updateProfile(
-  input: ProfileUpdate,
-): Promise<UserProfile> {
+export async function updateProfile(input: ProfileUpdate): Promise<UserProfile> {
   const email = input.email?.trim();
   const displayName = input.displayName?.trim();
 
@@ -946,11 +1260,7 @@ export async function updateProfile(
     throw new ApiError("Enter a valid email address.", 400, "INVALID_INPUT");
   }
   if (displayName !== undefined && displayName.length > 80) {
-    throw new ApiError(
-      "Your name must be 80 characters or fewer.",
-      400,
-      "INVALID_INPUT",
-    );
+    throw new ApiError("Your name must be 80 characters or fewer.", 400, "INVALID_INPUT");
   }
 
   const response = await http("PATCH", "/api/v1/auth/me", {
@@ -959,21 +1269,13 @@ export async function updateProfile(
   });
 
   if (response.status === 401) {
-    throw await problem(
-      response,
-      "Sign in to change your profile.",
-      "AUTH_REQUIRED",
-    );
+    throw await problem(response, "Sign in to change your profile.", "AUTH_REQUIRED");
   }
   if (response.status === 409) {
     throw await problem(response, "That email is already registered.", "EMAIL_TAKEN");
   }
   if (response.status === 400 || response.status === 422) {
-    throw await problem(
-      response,
-      "That profile change is not valid.",
-      "INVALID_INPUT",
-    );
+    throw await problem(response, "That profile change is not valid.", "INVALID_INPUT");
   }
   if (!response.ok) {
     throw await problem(response, "Your profile could not be updated.", "SERVER");
@@ -986,11 +1288,7 @@ export async function updateProfile(
 export async function confirmEmailChange(code: string): Promise<UserProfile> {
   const value = code.trim();
   if (!isCode(value)) {
-    throw new ApiError(
-      "Enter the 6-digit code we sent to your new email.",
-      400,
-      "INVALID_INPUT",
-    );
+    throw new ApiError("Enter the 6-digit code we sent to your new email.", 400, "INVALID_INPUT");
   }
 
   const response = await http("POST", "/api/v1/auth/verify-email/confirm-change", {
@@ -1005,18 +1303,10 @@ export async function confirmEmailChange(code: string): Promise<UserProfile> {
     );
   }
   if (response.status === 401) {
-    throw await problem(
-      response,
-      "Sign in to confirm your new email.",
-      "AUTH_REQUIRED",
-    );
+    throw await problem(response, "Sign in to confirm your new email.", "AUTH_REQUIRED");
   }
   if (response.status === 409) {
-    throw await problem(
-      response,
-      "That email is already registered.",
-      "EMAIL_TAKEN",
-    );
+    throw await problem(response, "That email is already registered.", "EMAIL_TAKEN");
   }
   if (!response.ok) {
     throw await problem(response, "Could not confirm your new email.", "SERVER");
@@ -1031,19 +1321,12 @@ export async function confirmEmailChange(code: string): Promise<UserProfile> {
  * @throws {ApiError} INVALID_INPUT | AUTH_REQUIRED | INCORRECT_PASSWORD |
  *                    SERVER
  */
-export async function changePassword(
-  currentPassword: string,
-  newPassword: string,
-): Promise<void> {
+export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
   if (!currentPassword) {
     throw new ApiError("Enter your current password.", 400, "INVALID_INPUT");
   }
   if (newPassword.length < 8 || newPassword.length > 72) {
-    throw new ApiError(
-      "Passwords must be between 8 and 72 characters.",
-      400,
-      "INVALID_INPUT",
-    );
+    throw new ApiError("Passwords must be between 8 and 72 characters.", 400, "INVALID_INPUT");
   }
   if (newPassword === currentPassword) {
     throw new ApiError(
@@ -1059,25 +1342,13 @@ export async function changePassword(
   });
 
   if (response.status === 401) {
-    throw await problem(
-      response,
-      "Sign in to change your password.",
-      "AUTH_REQUIRED",
-    );
+    throw await problem(response, "Sign in to change your password.", "AUTH_REQUIRED");
   }
   if (response.status === 403) {
-    throw await problem(
-      response,
-      "That is not your current password.",
-      "INCORRECT_PASSWORD",
-    );
+    throw await problem(response, "That is not your current password.", "INCORRECT_PASSWORD");
   }
   if (response.status === 400 || response.status === 422) {
-    throw await problem(
-      response,
-      "That password change is not valid.",
-      "INVALID_INPUT",
-    );
+    throw await problem(response, "That password change is not valid.", "INVALID_INPUT");
   }
   if (!response.ok) {
     throw await problem(response, "Your password could not be changed.", "SERVER");
@@ -1102,30 +1373,15 @@ function isCode(value: string): boolean {
 /* Analytics                                                                   */
 /* -------------------------------------------------------------------------- */
 
-interface RawAnalytics {
-  totalClicks?: number;
-  uniqueClicks?: number;
-  rangeDays?: number;
-}
-
 /** Best-effort analytics: the lookup still succeeds when the endpoint refuses. */
 async function withAnalytics(link: ShortenedLink): Promise<LinkStats> {
   try {
-    const response = await http(
-      "GET",
-      `/api/v1/links/${link.id}/analytics?days=7`,
-    );
-    if (!response.ok) {
-      return { link, clicks: null, uniqueClicks: null, rangeDays: 0 };
-    }
-
-    const data = (await readJson(response)) as RawAnalytics;
+    const data = await fetchLinkAnalytics(link.id, 7);
     return {
       link,
-      clicks: typeof data.totalClicks === "number" ? data.totalClicks : null,
-      uniqueClicks:
-        typeof data.uniqueClicks === "number" ? data.uniqueClicks : null,
-      rangeDays: typeof data.rangeDays === "number" ? data.rangeDays : 0,
+      clicks: data.totalClicks,
+      uniqueClicks: data.uniqueClicks,
+      rangeDays: data.rangeDays,
     };
   } catch {
     return { link, clicks: null, uniqueClicks: null, rangeDays: 0 };
@@ -1138,6 +1394,25 @@ export const DASHBOARD_PAGE_SIZE = 20;
 /** Reporting windows offered by the dashboard range picker. */
 export const ANALYTICS_RANGES = [7, 30, 90, 365] as const;
 
+/** Limit fan-out for large accounts and stop queuing work after navigation. */
+export async function loadAnalytics(links: ShortenedLink[], days: number, signal: AbortSignal) {
+  const rows: Record<number, LinkAnalytics> = {};
+  let index = 0;
+  let failure = "";
+  async function worker() {
+    while (index < links.length && !signal.aborted) {
+      const { id } = links[index++];
+      try {
+        rows[id] = await fetchLinkAnalytics(id, days);
+      } catch (error) {
+        failure ||= errorMessage(error);
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(6, links.length) }, worker));
+  return { rows, failure };
+}
+
 /**
  * The signed-in account's dashboard: its rows plus the account-wide summary.
  *
@@ -1145,14 +1420,15 @@ export const ANALYTICS_RANGES = [7, 30, 90, 365] as const;
  */
 export async function fetchDashboard(
   size = DASHBOARD_PAGE_SIZE,
+  page = 0,
+  status?: OwnerStatus,
 ): Promise<LinkDashboard> {
-  const response = await http("GET", `/api/v1/links?page=0&size=${size}`);
+  const response = await http(
+    "GET",
+    `/api/v1/links?page=${page}&size=${size}${status ? `&status=${status}` : ""}`,
+  );
   if (response.status === 401) {
-    throw await problem(
-      response,
-      "Sign in to open your dashboard.",
-      "AUTH_REQUIRED",
-    );
+    throw await problem(response, "Sign in to open your dashboard.", "AUTH_REQUIRED");
   }
   if (!response.ok) {
     throw await problem(response, "Could not load your dashboard.");
@@ -1161,25 +1437,43 @@ export async function fetchDashboard(
   return (await readJson(response)) as LinkDashboard;
 }
 
+async function* ownedPages(signal?: AbortSignal, status?: OwnerStatus) {
+  for (let page = 0; ; page++) {
+    signal?.throwIfAborted();
+    const result = await fetchDashboard(100, page, status);
+    yield result;
+    if (page + 1 >= result.totalPages) return;
+  }
+}
+
+export async function loadOwnedLinks(signal?: AbortSignal, status?: OwnerStatus) {
+  const items = new Map<number, ShortenedLink>();
+  let summary: UsageSummary | undefined;
+  let total = 0;
+  for await (const result of ownedPages(signal, status)) {
+    summary = result.summary;
+    total = result.totalElements;
+    result.items.forEach((link) => items.set(link.id, link));
+  }
+  if (!summary || items.size !== total) {
+    throw new ApiError(
+      "The link list changed while loading. Refresh to try again.",
+      409,
+      "CONFLICT",
+    );
+  }
+  return { items: Array.from(items.values()), summary };
+}
+
 /**
  * The daily click series for one owned link (FR-09).
  *
  * @throws {ApiError} AUTH_REQUIRED | NOT_FOUND | SERVER | NETWORK
  */
-export async function fetchLinkAnalytics(
-  linkId: number,
-  days: number,
-): Promise<LinkAnalytics> {
-  const response = await http(
-    "GET",
-    `/api/v1/links/${linkId}/analytics?days=${days}`,
-  );
+export async function fetchLinkAnalytics(linkId: number, days: number): Promise<LinkAnalytics> {
+  const response = await http("GET", `/api/v1/links/${linkId}/analytics?days=${days}`);
   if (response.status === 401) {
-    throw await problem(
-      response,
-      "Sign in to see click analytics.",
-      "AUTH_REQUIRED",
-    );
+    throw await problem(response, "Sign in to see click analytics.", "AUTH_REQUIRED");
   }
   if (!response.ok) {
     throw await problem(response, "Could not load analytics for that link.");
@@ -1200,23 +1494,12 @@ export async function fetchAdvancedAnalytics(
   linkId: number,
   days: number,
 ): Promise<AdvancedAnalytics> {
-  const response = await http(
-    "GET",
-    `/api/v1/links/${linkId}/analytics/advanced?days=${days}`,
-  );
+  const response = await http("GET", `/api/v1/links/${linkId}/analytics/advanced?days=${days}`);
   if (response.status === 403) {
-    throw await problem(
-      response,
-      "Advanced analytics requires the paid plan.",
-      "PLAN_REQUIRED",
-    );
+    throw await problem(response, "Advanced analytics requires the paid plan.", "PLAN_REQUIRED");
   }
   if (response.status === 401) {
-    throw await problem(
-      response,
-      "Sign in to see click analytics.",
-      "AUTH_REQUIRED",
-    );
+    throw await problem(response, "Sign in to see click analytics.", "AUTH_REQUIRED");
   }
   if (!response.ok) {
     throw await problem(response, "Could not load the advanced breakdowns.");

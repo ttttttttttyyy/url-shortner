@@ -1,5 +1,9 @@
 "use client";
 
+import { getUsage } from "@/services/api";
+import { useResource } from "@/lib/useResource";
+import { Failure } from "./Workspace";
+
 import * as React from "react";
 import {
   BadgeCheck,
@@ -115,6 +119,7 @@ export default function AccountPanel({ user }: { user: UserProfile }) {
               <DetailRow label="Role" value={user.role} />
               <DetailRow label="Member since" value={formatDate(user.createdAt)} />
             </dl>
+            <Subscription />
 
           </div>
         </div>
@@ -131,6 +136,29 @@ export default function AccountPanel({ user }: { user: UserProfile }) {
           <PasswordForm />
         </div>
       </div>
+    </section>
+  );
+}
+
+function Subscription() {
+  const { plan, openUpgrade } = useAuth();
+  const { data, error, reload } = useResource(getUsage);
+  return (
+    <section className="mt-4 border-t border-purple-300/40 pt-4 text-sm">
+      <h3 className="font-semibold">Subscription &amp; usage</h3>
+      {plan && <dl>
+        <DetailRow label="Plan" value={`${plan.plan}${plan.active ? " · Active" : ""}`} />
+        {plan.startedAt && <DetailRow label="Started" value={formatDate(plan.startedAt)} />}
+        {plan.active && <DetailRow label="Ends" value={plan.endsAt ? formatDate(plan.endsAt) : "No end date"} />}
+        <DetailRow label="Custom aliases" value={plan.entitlements.customAliases ? "Yes" : "No"} />
+        <DetailRow label="Password protection" value={plan.entitlements.passwordProtection ? "Yes" : "No"} />
+        <DetailRow label="Advanced analytics" value={plan.entitlements.advancedAnalytics ? "Yes" : "No"} />
+        <DetailRow label="Ad-free redirects" value={plan.entitlements.adFreeRedirects ? "Yes" : "No"} />
+      </dl>}
+      {error ? <Failure error={error} retry={reload} /> : data ? (
+        <p className="my-3">{data.used} links used · {data.unlimited ? "Unlimited" : `${data.remaining} remaining of ${data.limit}`}</p>
+      ) : <p role="status">Loading quota…</p>}
+      <Button variant="gradient" onClick={() => openUpgrade("plan")}>Compare plans</Button>
     </section>
   );
 }

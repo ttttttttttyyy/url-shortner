@@ -1,7 +1,7 @@
 import type { DailyClicks } from "@/services/api";
 
 interface ClickChartProps {
-  series: DailyClicks[];
+  series: (Pick<DailyClicks, "day" | "clicks"> & Partial<Pick<DailyClicks, "uniqueClicks">>)[];
   /** Reporting window in days — drives the axis caption and the redraw. */
   days: number;
   /** Inline strip for list rows: bars only, no axes or labels. */
@@ -168,7 +168,7 @@ export default function ClickChart({
                   fill={point.clicks > 0 ? "url(#clickBar)" : emptyBar}
                   style={{ animationDelay: `${Math.min(index * 6, 420)}ms` }}
                 >
-                  <title>{`${dayLabel(point.day)} — ${point.clicks} clicks, ${point.uniqueClicks} unique`}</title>
+                  <title>{`${dayLabel(point.day)} — ${point.clicks} clicks${point.uniqueClicks === undefined ? "" : `, ${point.uniqueClicks} unique`}`}</title>
                 </rect>
               );
             })}
@@ -223,7 +223,7 @@ function Sparkline({
   label,
   tone = "dark",
 }: {
-  series: DailyClicks[];
+  series: ClickChartProps["series"];
   max: number;
   label: string;
   tone?: "dark" | "light";

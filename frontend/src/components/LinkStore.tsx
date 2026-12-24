@@ -31,12 +31,17 @@ const LinkStoreContext = React.createContext<LinkStoreValue | null>(null);
 const RECENT_LIMIT = 6;
 
 export function LinkStoreProvider({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  return <AccountLinks key={user?.id ?? "guest"}>{children}</AccountLinks>;
+}
+
+function AccountLinks({ children }: { children: React.ReactNode }) {
   const [links, setLinks] = React.useState<ShortenedLink[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const [needsAuth, setNeedsAuth] = React.useState(false);
 
-  const { status, user } = useAuth();
+  const { status } = useAuth();
 
   /**
    * Applies one outcome of `GET /api/v1/links`. Shared by the first load, by
@@ -46,6 +51,12 @@ export function LinkStoreProvider({ children }: { children: React.ReactNode }) {
    * that kicks it off never sets state synchronously.
    */
   const read = React.useCallback((): Promise<void> => {
+    if (status !== "authenticated") {
+      return Promise.resolve().then(() => {
+        setNeedsAuth(true);
+        setIsLoading(false);
+      });
+    }
     return listRecentLinks(RECENT_LIMIT)
       .then((items) => {
         setLinks(items);
@@ -66,7 +77,7 @@ export function LinkStoreProvider({ children }: { children: React.ReactNode }) {
       .finally(() => {
         setIsLoading(false);
       });
-  }, []);
+  }, [status]);
 
   /* The list is whatever the backend says the caller owns, so it is re-read
      whenever the session changes — including on first paint, once the refresh
@@ -75,7 +86,7 @@ export function LinkStoreProvider({ children }: { children: React.ReactNode }) {
   React.useEffect(() => {
     if (status === "loading") return;
     void read();
-  }, [status, user, read]);
+  }, [status, read]);
 
   const add = React.useCallback((link: ShortenedLink) => {
     setLinks((current) =>

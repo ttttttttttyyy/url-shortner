@@ -3,6 +3,10 @@
 import * as React from "react";
 
 import {
+  getPlan,
+  getProfile,
+  onSessionRotation,
+  type AccountPlan,
   loginAccount,
   logoutAccount,
   refreshSession,
@@ -15,6 +19,7 @@ import {
 } from "@/services/api";
 import AuthModal from "@/components/AuthModal";
 import UpgradeModal from "@/components/UpgradeModal";
+import { useResource } from "@/lib/useResource";
 
 /** `loading` = the refresh cookie is still being checked on first paint. */
 export type AuthStatus = "loading" | "authenticated" | "anonymous";
@@ -27,6 +32,10 @@ export type AuthIntent = "nav" | "alias" | "track" | "links" | "dashboard";
 interface AuthContextValue {
   status: AuthStatus;
   user: UserProfile | null;
+  plan?: AccountPlan;
+  planError?: string;
+  reloadPlan: () => void;
+  syncSubscription: (userId: number) => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
   /** Creates the account and sends a code; it does not sign the user in. */
   signUp: (input: SignUpInput) => Promise<void>;
@@ -56,6 +65,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authMode, setAuthMode] = React.useState<AuthMode | null>(null);
   const [authIntent, setAuthIntent] = React.useState<AuthIntent>("nav");
   const [upgradeReason, setUpgradeReason] = React.useState<string | null>(null);
+  const readPlan = React.useMemo(() => (user ? () => getPlan() : null), [user]);
+  const { data: plan, error: planError, reload: reloadPlan } = useResource(readPlan);
 
   /* ------------------------------ session ------------------------------- */
 
@@ -67,6 +78,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const drop = React.useCallback(() => {
+    setUpgradeReason(null);
     setAccessToken(null);
     setUser(null);
     setStatus("anonymous");
@@ -79,11 +91,46 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     else drop();
   }, [adopt, drop]);
 
+  React.useEffect(
+    () =>
+      onSessionRotation((session) => {
+        if (session) adopt(session);
+        else drop();
+      }),
+    [adopt, drop],
+  );
+
+  const syncSubscription = React.useCallback(
+    async (userId: number) => {
+      const session = await refreshSession();
+      if (!session) {
+        drop();
+        throw new Error("Sign in again to confirm your subscription.");
+      }
+      adopt(session);
+      const [profile, subscription] = await Promise.all([getProfile(), getPlan()]);
+      if (
+        profile.id !== userId ||
+        session.user.id !== userId ||
+        session.user.planTier !== "PAID" ||
+        profile.planTier !== "PAID" ||
+        !subscription.active ||
+        subscription.plan !== "PAID"
+      ) {
+        throw new Error(
+          "Your payment was captured. Your paid plan is awaiting confirmation. Check again shortly.",
+        );
+      }
+      setUser(profile);
+    },
+    [adopt, drop],
+  );
+
   /* Rotate the access token shortly before it expires instead of letting a
      later request fail with a 401. */
   React.useEffect(() => {
     if (expiresAt === null) return;
-    const delay = Math.max(1000, expiresAt - Date.now());
+    const delay = Math.max(1000, expiresAt - Date.now() - 30_000);
     const id = window.setTimeout(() => void renew(), delay);
     return () => window.clearTimeout(id);
   }, [expiresAt, renew]);
@@ -149,6 +196,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     () => ({
       status,
       user,
+      plan,
+      planError,
+      reloadPlan,
+      syncSubscription,
       signIn,
       signUp,
       verifySignUp,
@@ -165,6 +216,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [
       status,
       user,
+      plan,
+      planError,
+      reloadPlan,
+      syncSubscription,
       signIn,
       signUp,
       verifySignUp,

@@ -98,7 +98,7 @@ export default function Hero() {
             className="mt-5 max-w-[540px] text-[15px] leading-relaxed text-muted sm:text-base"
           >
             Turn long, unwieldy URLs into short, memorable links — then watch
-            every click roll in. Custom aliases, real-time analytics and QR
+            every click roll in. Custom aliases, click analytics and QR
             codes, all in one elegant workspace.
           </motion.p>
 

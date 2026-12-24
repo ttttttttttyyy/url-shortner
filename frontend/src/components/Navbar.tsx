@@ -21,7 +21,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Home", href: "#home" },
   { label: "Features", href: "#features" },
   { label: "Analytics", href: "#analytics" },
-  { label: "About", href: "#about" },
+  { label: "Report abuse", href: "/report" },
 ];
 
 /** Brand mark: a link glyph inside a glossy purple disc. */
@@ -67,7 +67,11 @@ function initialsOf(user: UserProfile): string {
  * lift and cursor all read as clickable — and it holds Dashboard and Sign out,
  * so the account actions live with the account instead of in the marketing nav.
  */
-function ProfileMenu({ user, onSignOut }: { user: UserProfile; onSignOut: () => void }) {
+export function ProfileMenu({ user, onSignOut, compact = false }: {
+  user: UserProfile;
+  onSignOut: () => void;
+  compact?: boolean;
+}) {
   const [open, setOpen] = React.useState(false);
   const reduceMotion = useReducedMotion();
   const pathname = usePathname();
@@ -104,12 +108,14 @@ function ProfileMenu({ user, onSignOut }: { user: UserProfile; onSignOut: () => 
     <div ref={wrapRef} className="relative">
       <button
         type="button"
+        aria-label={`Account menu for ${user.displayName || user.email}`}
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
         aria-haspopup="true"
         aria-controls="profile-menu"
         className={cn(
           "group flex max-w-[14rem] cursor-pointer items-center gap-2 rounded-full border py-1 pl-1 pr-2.5",
+          compact && "max-w-44 max-sm:pr-1",
           "transition-all duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft",
           open
             ? "border-white/25 bg-white/[0.09]"
@@ -122,13 +128,14 @@ function ProfileMenu({ user, onSignOut }: { user: UserProfile; onSignOut: () => 
         >
           {initialsOf(user)}
         </span>
-        <span title={user.email} className="truncate text-[13px] font-medium text-paper">
+        <span title={user.email} className={cn("truncate text-[13px] font-medium text-paper", compact && "max-sm:hidden")}>
           {user.displayName || user.email}
         </span>
         <ChevronDown
           aria-hidden="true"
           className={cn(
             "size-3.5 shrink-0 text-muted transition-all duration-300 group-hover:text-paper",
+            compact && "max-sm:hidden",
             open && "rotate-180 text-paper",
           )}
         />
@@ -161,6 +168,12 @@ function ProfileMenu({ user, onSignOut }: { user: UserProfile; onSignOut: () => 
               <LayoutDashboard className="size-4" />
               Dashboard
             </Link>
+            {user.role === "ADMIN" && (
+              <Link href="/admin" role="menuitem" onClick={() => setOpen(false)}
+                className="block rounded-xl px-3 py-2.5 text-sm text-muted hover:bg-white/[0.07] hover:text-paper">
+                Administration
+              </Link>
+            )}
 
             <button
               type="button"
@@ -321,6 +334,9 @@ export default function Navbar() {
                     >
                       {user.displayName || user.email}
                     </span>
+                    {user.role === "ADMIN" && (
+                      <Link href="/admin" className="mt-3 block text-sm text-brand-soft" onClick={() => setOpen(false)}>Administration</Link>
+                    )}
                     <div className="mt-3 flex gap-2">
                       <Button
                         asChild
